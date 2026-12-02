@@ -35,7 +35,7 @@ async function apiFetch<T>(url: string, options: RequestInit = {}): Promise<T> {
     headers.set('Authorization', `Bearer ${token}`);
   }
 
-  const res = await fetch(url, { ...options, headers });
+  const res = await fetch(url, { ...options, headers, credentials: 'same-origin' });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     throw new Error(data?.error || `Lỗi máy chủ (${res.status})`);
@@ -71,8 +71,29 @@ export async function loginAccount(params: {
   return data;
 }
 
+export async function fetchAuthConfig(): Promise<{
+  mode: 'oidc' | 'local';
+  loginUrl: string;
+  logoutUrl: string;
+}> {
+  try {
+    return await apiFetch<{ mode: 'oidc' | 'local'; loginUrl: string; logoutUrl: string }>('/api/auth/config');
+  } catch {
+    return { mode: 'local', loginUrl: '/api/auth/oidc/login', logoutUrl: '/api/auth/oidc/logout' };
+  }
+}
+
+export async function logoutAccount(): Promise<void> {
+  setAuthToken('');
+  const cfg = await fetchAuthConfig();
+  if (cfg.mode === 'oidc') {
+    window.location.assign(cfg.logoutUrl);
+    return;
+  }
+  await apiFetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
+}
+
 export async function fetchCurrentUser(): Promise<User | null> {
-  if (!getAuthToken()) return null;
   try {
     const data = await apiFetch<{ user: User }>('/api/auth/me');
     return data.user;
@@ -113,10 +134,13 @@ export async function fetchCommunityReports(): Promise<CommunityReportItem[]> {
 // --- Favorites ---
 
 export async function fetchFavorites(type?: FavoriteItemType): Promise<FavoriteItem[]> {
-  if (!getAuthToken()) return [];
-  const qs = type ? `?type=${encodeURIComponent(type)}` : '';
-  const data = await apiFetch<{ favorites: FavoriteItem[] }>(`/api/favorites${qs}`);
-  return data.favorites || [];
+  try {
+    const qs = type ? `?type=${encodeURIComponent(type)}` : '';
+    const data = await apiFetch<{ favorites: FavoriteItem[] }>(`/api/favorites${qs}`);
+    return data.favorites || [];
+  } catch {
+    return [];
+  }
 }
 
 export async function saveFavorite(item: {

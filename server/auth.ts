@@ -7,7 +7,13 @@ import {
   type DbUser,
   type UserRole,
 } from './db.js';
-import { getEnvVar } from './env.js';
+import {
+  buildAuthorizationRedirect,
+  buildEndSessionUrl,
+  handleOidcCallback,
+  isOidcEnabled,
+  parseCookies,
+} from './oidc.js';
 import { getRequestUrl, readJsonBody, sendJson } from './httpUtils.js';
 import {
   SlidingWindowRateLimiter,
@@ -155,10 +161,15 @@ export function sanitizeUser(row: DbUser): AuthUser {
 }
 
 export async function getAuthUser(req: IncomingMessage): Promise<AuthUser | null> {
-  const authHeader = req.headers.authorization || '';
-  const match = authHeader.match(/^Bearer\s+(.+)$/i);
-  if (!match) return null;
-  const decoded = await verifyToken(match[1].trim());
+  const cookies = parseCookies(req);
+  let token = cookies.kt_session || '';
+  if (!token) {
+    const authHeader = req.headers.authorization || '';
+    const match = authHeader.match(/^Bearer\s+(.+)$/i);
+    if (match) token = match[1].trim();
+  }
+  if (!token) return null;
+  const decoded = await verifyToken(token);
   if (!decoded) return null;
 
   const db = await getDb();
@@ -187,7 +198,146 @@ export async function handleAuthRoutes(
   const method = (req.method || 'GET').toUpperCase();
   const clientIp = getClientIp(req);
 
+  if (pathname === '/api/auth/config' && method === 'GET') {
+    sendJson(res, 200, {
+      mode: isOidcEnabled() ? 'oidc' : 'local',
+      loginUrl: '/api/auth/oidc/login',
+      logoutUrl: '/api/auth/oidc/logout',
+    });
+    return true;
+  }
+
+  if (pathname === '/api/auth/oidc/login' && method === 'GET') {
+    if (!isOidcEnabled()) {
+      sendJson(res, 404, { error: 'OIDC chưa được cấu hình.' });
+      return true;
+    }
+    const reqUrl = getRequestUrl(req);
+    const returnTo = reqUrl.searchParams.get('returnTo') || '/';
+    const popup = reqUrl.searchParams.get('popup') === '1';
+    const secret = await getJwtSecret();
+    const { url, txCookie } = await buildAuthorizationRedirect(secret, returnTo, popup);
+    res.setHeader(
+      'Set-Cookie',
+      `kt_oidc_tx=${encodeURIComponent(txCookie)}; Path=/; HttpOnly; SameSite=Lax; Secure; Max-Age=600`
+    );
+    res.writeHead(302, { Location: url });
+    res.end();
+    return true;
+  }
+
+  if (pathname === '/api/auth/oidc/callback' && method === 'GET') {
+    if (!isOidcEnabled()) {
+      sendJson(res, 404, { error: 'OIDC chưa được cấu hình.' });
+      return true;
+    }
+    const reqUrl = getRequestUrl(req);
+    const code = reqUrl.searchParams.get('code') || '';
+    const state = reqUrl.searchParams.get('state') || '';
+    const cookies = parseCookies(req);
+    const secret = await getJwtSecret();
+
+    try {
+      const { claims, returnTo, popup } = await handleOidcCallback(
+        secret,
+        cookies.kt_oidc_tx || '',
+        code,
+        state
+      );
+
+      let userRow = await db.queryOne<DbUser>(
+        `SELECT id, username, display_name, role, created_at FROM ${usersTable} WHERE oidc_sub = ?`,
+        [claims.sub]
+      );
+
+      if (!userRow) {
+        const byUsername = await db.queryOne<DbUser>(
+          `SELECT id, username, display_name, role, created_at FROM ${usersTable} WHERE username = ?`,
+          [claims.username]
+        );
+        if (byUsername) {
+          await db.execute(
+            `UPDATE ${usersTable} SET oidc_sub = ?, display_name = ?, role = ? WHERE id = ?`,
+            [claims.sub, claims.displayName, claims.role, byUsername.id]
+          );
+          userRow = await db.queryOne<DbUser>(
+            `SELECT id, username, display_name, role, created_at FROM ${usersTable} WHERE id = ?`,
+            [byUsername.id]
+          );
+        } else {
+          const pwHash = hashPassword(crypto.randomBytes(24).toString('hex'));
+          const newId = await db.insertReturningId(
+            `INSERT INTO ${usersTable} (username, display_name, password_hash, role, oidc_sub) VALUES (?, ?, ?, ?, ?)`,
+            [claims.username, claims.displayName, pwHash, claims.role, claims.sub]
+          );
+          userRow = await db.queryOne<DbUser>(
+            `SELECT id, username, display_name, role, created_at FROM ${usersTable} WHERE id = ?`,
+            [newId]
+          );
+        }
+      } else {
+        await db.execute(
+          `UPDATE ${usersTable} SET display_name = ?, role = ? WHERE id = ?`,
+          [claims.displayName, claims.role, userRow.id]
+        );
+      }
+
+      if (!userRow) {
+        throw new Error('Không thể khởi tạo tài khoản người dùng.');
+      }
+
+      const sessionToken = await signToken(Number(userRow.id));
+      res.setHeader('Set-Cookie', [
+        `kt_oidc_tx=; Path=/; HttpOnly; SameSite=Lax; Secure; Max-Age=0`,
+        `kt_session=${encodeURIComponent(sessionToken)}; Path=/; HttpOnly; SameSite=Lax; Secure; Max-Age=${60 * 60 * 24 * 14}`,
+        `kt_id_token=${encodeURIComponent(claims.idToken)}; Path=/; HttpOnly; SameSite=Lax; Secure; Max-Age=${60 * 60 * 24}`,
+      ]);
+
+      if (popup) {
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+        res.end(`<!DOCTYPE html><html><body><script>
+if (window.opener) {
+  window.opener.postMessage({ type: 'hostbynor-sso-success' }, window.location.origin);
+  window.close();
+} else {
+  window.location.replace(${JSON.stringify(returnTo)});
+}
+</script><p>Đăng nhập thành công. Đang đóng cửa sổ...</p></body></html>`);
+        return true;
+      }
+
+      res.writeHead(302, { Location: returnTo });
+      res.end();
+      return true;
+    } catch (err: any) {
+      res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' });
+      res.end(err?.message || 'Đăng nhập SSO thất bại.');
+      return true;
+    }
+  }
+
+  if ((pathname === '/api/auth/oidc/logout' || pathname === '/api/auth/logout') && (method === 'GET' || method === 'POST')) {
+    const cookies = parseCookies(req);
+    const idTokenHint = cookies.kt_id_token || '';
+    res.setHeader('Set-Cookie', [
+      `kt_session=; Path=/; HttpOnly; SameSite=Lax; Secure; Max-Age=0`,
+      `kt_id_token=; Path=/; HttpOnly; SameSite=Lax; Secure; Max-Age=0`,
+    ]);
+    const endUrl = isOidcEnabled() ? await buildEndSessionUrl(idTokenHint) : '/';
+    if (method === 'POST') {
+      sendJson(res, 200, { ok: true, logoutUrl: endUrl });
+      return true;
+    }
+    res.writeHead(302, { Location: endUrl });
+    res.end();
+    return true;
+  }
+
   if (pathname === '/api/auth/register' && method === 'POST') {
+    if (isOidcEnabled()) {
+      sendJson(res, 403, { error: 'Vui lòng đăng ký qua HostByNor SSO.' });
+      return true;
+    }
     if (
       !enforceRateLimit(
         registerIpLimiter,
@@ -266,6 +416,10 @@ export async function handleAuthRoutes(
   }
 
   if (pathname === '/api/auth/login' && method === 'POST') {
+    if (isOidcEnabled()) {
+      sendJson(res, 403, { error: 'Vui lòng đăng nhập qua HostByNor SSO.' });
+      return true;
+    }
     if (
       !enforceRateLimit(
         loginIpLimiter,

@@ -264,6 +264,12 @@ async function createSqliteClient(dbPath: string): Promise<DbClient> {
     CREATE INDEX IF NOT EXISTS idx_favorites_user ON favorites(user_id, item_type);
   `);
 
+  const userCols = db.prepare('PRAGMA table_info(users)').all() as { name: string }[];
+  if (!userCols.some((c) => c.name === 'oidc_sub')) {
+    db.exec('ALTER TABLE users ADD COLUMN oidc_sub TEXT');
+  }
+  db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_users_oidc_sub ON users(oidc_sub)');
+
   activeSqliteDb = db;
 
   const table = (name: DbTableName) => assertValidTable(name);

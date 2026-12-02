@@ -1,7 +1,13 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { X, UserCheck, ShieldCheck, KeyRound, Loader2, AlertCircle } from 'lucide-react';
 import { User } from '../types';
-import { claimAdminAccess, loginAccount, registerAccount } from '../services/api';
+import {
+  claimAdminAccess,
+  fetchAuthConfig,
+  fetchCurrentUser,
+  loginAccount,
+  registerAccount,
+} from '../services/api';
 
 interface AuthModalProps {
   isOpen: boolean;
@@ -26,6 +32,53 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [showAdminInput, setShowAdminInput] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [authMode, setAuthMode] = useState<'oidc' | 'local'>('local');
+
+  useEffect(() => {
+    if (!isOpen) return;
+    let active = true;
+    void fetchAuthConfig().then((cfg) => {
+      if (active) setAuthMode(cfg.mode);
+    });
+    return () => {
+      active = false;
+    };
+  }, [isOpen]);
+
+  useEffect(() => {
+    if (!isOpen || authMode !== 'oidc') return;
+    const onMessage = async (event: MessageEvent) => {
+      if (event.origin !== window.location.origin) return;
+      if (event.data?.type !== 'hostbynor-sso-success') return;
+      setLoading(true);
+      const user = await fetchCurrentUser();
+      setLoading(false);
+      if (user) {
+        onAuthSuccess(user);
+        onClose();
+      }
+    };
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, [isOpen, authMode, onAuthSuccess, onClose]);
+
+  const handleOidcPopupLogin = () => {
+    setError(null);
+    const returnTo = encodeURIComponent(window.location.pathname + window.location.search);
+    const url = `/api/auth/oidc/login?popup=1&returnTo=${returnTo}`;
+    const w = 480;
+    const h = 700;
+    const left = Math.max(0, Math.round(window.screenX + (window.outerWidth - w) / 2));
+    const top = Math.max(0, Math.round(window.screenY + (window.outerHeight - h) / 2));
+    const popup = window.open(
+      url,
+      'hostbynor-sso',
+      `width=${w},height=${h},left=${left},top=${top},popup=yes`
+    );
+    if (!popup) {
+      window.location.assign(`/api/auth/oidc/login?returnTo=${returnTo}`);
+    }
+  };
 
   if (!isOpen) return null;
 
@@ -189,6 +242,28 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   Đóng
                 </button>
               </div>
+            </div>
+          ) : authMode === 'oidc' ? (
+            <div className="space-y-4 py-2 text-center">
+              <p className="text-sm text-gray-300">
+                Đăng nhập hoặc tạo tài khoản một lần cho toàn bộ hệ sinh thái{' '}
+                <span className="font-semibold text-white">hostbynor.id.vn</span>.
+              </p>
+              {error && (
+                <div className="flex items-start gap-2 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-200 text-left">
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>{error}</span>
+                </div>
+              )}
+              <button
+                type="button"
+                onClick={handleOidcPopupLogin}
+                disabled={loading}
+                className="btn btn--primary w-full justify-center"
+              >
+                {loading && <Loader2 className="w-4 h-4 animate-spin" />}
+                <span>Tiếp tục với HostByNor SSO</span>
+              </button>
             </div>
           ) : (
             <form onSubmit={handleSubmit} className="space-y-4">

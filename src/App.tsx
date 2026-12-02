@@ -70,6 +70,7 @@ import {
   saveFavorite,
   savePersonalSubtitle,
   setAuthToken,
+  logoutAccount,
   translateBatchServer,
   updateCommunitySubtitle,
 } from './services/api';
@@ -2399,6 +2400,7 @@ export function App() {
           setFavorites([]);
           setPersonalTracks([]);
           showToast('Đã đăng xuất.');
+          void logoutAccount();
         }}
       />
 
