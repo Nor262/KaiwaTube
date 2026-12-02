@@ -227,7 +227,6 @@ export function enforceRateLimit(
 
 export function applyCommonSecurityHeaders(res: ServerResponse): void {
   res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
 }
@@ -247,11 +246,10 @@ export function buildAppCspHeader(isDev: boolean): string {
     "base-uri 'self'",
     "object-src 'none'",
     "form-action 'self'",
-    "frame-ancestors 'self'",
     "script-src 'self' 'unsafe-inline' https://www.youtube.com https://s.ytimg.com",
-    "style-src 'self' 'unsafe-inline'",
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
     "img-src 'self' data: https:",
-    "font-src 'self' data:",
+    "font-src 'self' data: https://fonts.gstatic.com",
     `connect-src ${connectSources}`,
     'frame-src https://www.youtube.com https://www.youtube-nocookie.com',
   ].join('; ');

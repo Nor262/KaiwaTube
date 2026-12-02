@@ -1,12 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import {
-  AlertCircle,
-  ArrowLeft,
-  ListVideo,
-  Loader2,
-  Search,
-  Sparkles,
-} from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
 import { YouTubeSearchPlaylist, YouTubeSearchVideo } from '../types';
 import { searchYouTubeApi } from '../services/api';
 import {
@@ -69,7 +62,7 @@ export const YouTubeSearchView: React.FC<YouTubeSearchViewProps> = ({
       })
       .catch((err: any) => {
         if (cancelled) return;
-        setErrorMsg(err?.message || 'Không thể tìm kiếm YouTube lúc này.');
+        setErrorMsg(err?.message || 'Chưa tìm được trên YouTube. Thử lại sau ít phút.');
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -85,66 +78,59 @@ export const YouTubeSearchView: React.FC<YouTubeSearchViewProps> = ({
   const showVideos = (tab === 'all' || tab === 'videos') && videos.length > 0;
 
   return (
-    <div className="flex-1 flex flex-col min-h-0 bg-[#0f0f0f] overflow-y-auto">
-      {/* Sticky Filter Bar (YouTube Search Results style — single search box stays in Header) */}
-      <div className="sticky top-0 z-20 bg-[#0f0f0f]/95 backdrop-blur-md border-b border-white/[0.06] px-4 sm:px-6 py-3">
-        <div className="max-w-[1096px] mx-auto flex items-center justify-between gap-3 flex-wrap">
-          <div className="flex items-center gap-2 overflow-x-auto no-scrollbar">
-            <button
-              onClick={onBackHome}
-              className="px-3 py-1.5 rounded-lg bg-[#272727] hover:bg-[#3f3f3f] text-xs font-medium text-[#f1f1f1] flex items-center gap-1.5 transition-colors shrink-0"
-            >
-              <ArrowLeft className="w-3.5 h-3.5" />
-              Trang chủ
-            </button>
+    <div className="flex-1 flex flex-col min-h-0 bg-[var(--bg)] overflow-y-auto">
+      <div className="nor-workspace py-6 space-y-6">
+        {/* Top Row: Title & Back */}
+        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[var(--border)] pb-4">
+          <div>
+            <span className="osd block mb-1">TÌM KIẾM YOUTUBE</span>
+            <h2 className="m-0">
+              {query.trim() ? `Kết quả cho “${query}”` : 'Tìm video và danh sách phát'}
+            </h2>
+          </div>
+          <button type="button" onClick={onBackHome} className="btn">
+            <ArrowLeft className="w-4 h-4" strokeWidth={1.5} />
+            Trang chủ
+          </button>
+        </div>
+
+        {/* Filter Tabs */}
+        {query.trim() && (
+          <div className="tabs" role="tablist" aria-label="Bộ lọc kết quả tìm kiếm">
             {(
               [
-                ['all', 'Tất cả'],
+                ['all', `Tất cả (${videos.length + playlists.length})`],
                 ['videos', `Video (${videos.length})`],
-                ['playlists', `Danh sách phát (${playlists.length})`],
+                ['playlists', `Playlist (${playlists.length})`],
               ] as const
             ).map(([k, label]) => (
               <button
                 key={k}
+                type="button"
+                role="tab"
+                aria-selected={tab === k}
                 onClick={() => setTab(k)}
-                className={`px-3.5 py-1.5 rounded-lg text-[13px] font-medium whitespace-nowrap transition-colors ${
-                  tab === k
-                    ? 'bg-[#f1f1f1] text-[#0f0f0f]'
-                    : 'bg-[#272727] hover:bg-[#3f3f3f] text-[#f1f1f1]'
-                }`}
+                className="tab"
               >
                 {label}
               </button>
             ))}
           </div>
+        )}
 
-          {query.trim() && (
-            <div className="text-xs text-[#aaaaaa] truncate max-w-xs sm:max-w-md">
-              Kết quả cho: <span className="text-white font-medium">"{query}"</span>
-            </div>
-          )}
-        </div>
-      </div>
-
-      <div className="max-w-[1096px] w-full mx-auto px-4 sm:px-6 py-5 space-y-6">
         {!query.trim() && (
-          <div className="py-12 space-y-5 text-center">
-            <Search className="w-10 h-10 text-[#606575] mx-auto" />
-            <div className="space-y-1.5">
-              <h2 className="text-base font-semibold text-white">
-                Tìm video & Playlist học tiếng Nhật trên YouTube
-              </h2>
-              <p className="text-xs text-[#aaaaaa]">
-                Nhập từ khóa hoặc dán trực tiếp link YouTube vào thanh tìm kiếm ở trên đầu trang.
-              </p>
-            </div>
-            <div className="flex items-center justify-center gap-2 flex-wrap max-w-2xl mx-auto">
-              <Sparkles className="w-3.5 h-3.5 text-[#f7c873]" />
+          <div className="empty">
+            <span className="osd">Chưa có từ khóa</span>
+            <p>
+              Nhập từ khóa hoặc dán trực tiếp liên kết YouTube vào ô tìm kiếm ở thanh đầu trang, hoặc chọn gợi ý bên dưới.
+            </p>
+            <div className="row justify-center pt-2">
               {SUGGESTIONS.map((s) => (
                 <button
                   key={s}
+                  type="button"
                   onClick={() => onQuerySelect(s)}
-                  className="px-3 py-1.5 rounded-full bg-[#272727] hover:bg-[#3f3f3f] text-xs text-[#f1f1f1] transition-colors"
+                  className="nor-chip"
                 >
                   {s}
                 </button>
@@ -154,33 +140,32 @@ export const YouTubeSearchView: React.FC<YouTubeSearchViewProps> = ({
         )}
 
         {errorMsg && (
-          <div className="p-4 rounded-xl bg-red-500/10 border border-red-500/30 text-xs text-red-200 flex items-center gap-2">
-            <AlertCircle className="w-4 h-4 text-red-400 shrink-0" />
-            <span>{errorMsg}</span>
+          <div className="notice notice--danger" role="alert">
+            {errorMsg}
           </div>
         )}
 
         {loading && (
-          <div className="flex items-center justify-center gap-2.5 py-16 text-sm text-[#aaaaaa]">
-            <Loader2 className="w-5 h-5 animate-spin text-[#e04f3e]" />
-            <span>Đang tìm trên YouTube...</span>
-          </div>
+          <p className="osd py-8" role="status">
+            Đang tìm trên YouTube…
+          </p>
         )}
 
         {!loading && query.trim() && !showPlaylists && !showVideos && !errorMsg && (
-          <div className="py-16 text-center text-sm text-[#8a8f9e]">
-            Không tìm thấy video hay playlist nào cho "{query}". Thử từ khóa khác nhé!
+          <div className="empty">
+            <span className="osd">Không có kết quả</span>
+            <p>Chưa tìm thấy video hoặc playlist nào cho “{query}”. Thử từ khóa khác.</p>
           </div>
         )}
 
         {/* Playlists Section */}
         {!loading && showPlaylists && (
-          <section className="space-y-3">
-            <h2 className="text-sm font-semibold text-[#f1f1f1] flex items-center gap-2">
-              <ListVideo className="w-4 h-4 text-[#e04f3e]" />
-              Playlist YouTube ({playlists.length})
-            </h2>
-            <div className="space-y-3">
+          <section className="space-y-4">
+            <div>
+              <span className="osd block">DANH SÁCH PHÁT</span>
+              <h3 className="m-0">Playlist YouTube ({playlists.length})</h3>
+            </div>
+            <div className="stack">
               {playlists.map((pl) => (
                 <YouTubePlaylistCard
                   key={pl.listId}
@@ -195,15 +180,18 @@ export const YouTubeSearchView: React.FC<YouTubeSearchViewProps> = ({
           </section>
         )}
 
-        {/* Divider when showing both playlists & videos */}
         {!loading && showPlaylists && showVideos && (
-          <div className="border-t border-white/[0.08]" />
+          <hr className="border-0 border-t border-[var(--border)] m-0" />
         )}
 
-        {/* Videos List (YouTube Search Horizontal Cards) */}
+        {/* Videos List */}
         {!loading && showVideos && (
-          <section className="space-y-3">
-            <div className="space-y-3">
+          <section className="space-y-4">
+            <div>
+              <span className="osd block">VIDEO</span>
+              <h3 className="m-0">Video học tiếng Nhật ({videos.length})</h3>
+            </div>
+            <div className="stack">
               {videos.map((v) => (
                 <YouTubeVideoCard
                   key={v.videoId}

@@ -74,235 +74,228 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
   const roleBadge = (role: User['role']) => {
     if (role === 'admin') {
-      return (
-        <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-[#e04f3e]/20 text-[#f7c873] border border-[#e04f3e]/40">
-          👑 Admin
-        </span>
-      );
+      return <span className="tag tag--warn">Admin</span>;
     }
     if (role === 'contributor') {
-      return (
-        <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-950/60 text-emerald-300 border border-emerald-700/50">
-          ✓ Được cấp phép up Sub Cộng đồng
-        </span>
-      );
+      return <span className="tag tag--ok">Cộng tác viên Sub</span>;
     }
-    return (
-      <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-[#252834] text-[#b0b4c4] border border-[#353949]">
-        Thành viên (Lưu cá nhân)
-      </span>
-    );
+    return <span className="tag">Thành viên</span>;
   };
 
   return (
-    <div className="fixed inset-0 bg-black/75 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-      <div className="w-full max-w-md bg-[#17181c] border border-[#2a2d36] rounded-2xl overflow-hidden shadow-2xl">
-        <div className="flex items-center justify-between p-4 border-b border-[#262830]">
-          <div className="flex items-center gap-2">
-            <UserCheck className="w-5 h-5 text-[#e04f3e]" />
-            <h2 className="text-base font-bold text-white">
+    <div
+      className="nor-modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="auth-modal-title"
+    >
+      <div className="nor-modal">
+        <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-[var(--border)]">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <UserCheck className="w-5 h-5 text-[var(--text)] shrink-0" strokeWidth={1.5} />
+            <h2
+              id="auth-modal-title"
+              className="m-0 text-xl font-light text-[var(--text)] truncate"
+            >
               {currentUser ? 'Tài khoản & Phân quyền' : 'Đăng nhập / Đăng ký'}
             </h2>
           </div>
           <button
+            type="button"
             onClick={onClose}
-            className="p-1 rounded-lg hover:bg-[#252832] text-[#8b909e] hover:text-white"
+            aria-label="Đóng hộp thoại tài khoản"
+            className="nor-icon-btn shrink-0"
           >
-            <X className="w-5 h-5" />
+            <X className="w-4 h-4" strokeWidth={1.5} />
           </button>
         </div>
 
-        <div className="p-5 space-y-4">
+        <div className="p-5 overflow-y-auto space-y-5">
           {currentUser ? (
             <div className="space-y-4">
-              <div className="p-4 rounded-xl bg-[#1c1e26] border border-[#2d313e] space-y-2">
-                <div className="flex items-center justify-between gap-2">
+              <div className="p-4 bg-[var(--surface)] border border-[var(--border)] space-y-3">
+                <div className="flex items-start justify-between gap-3 flex-wrap">
                   <div>
-                    <div className="text-sm font-bold text-white">
+                    <div className="text-base font-medium text-[var(--text)]">
                       {currentUser.displayName}
                     </div>
-                    <div className="text-xs text-[#8b909e] font-mono">
+                    <div className="text-xs text-[var(--muted)] font-mono mt-0.5">
                       @{currentUser.username}
                     </div>
                   </div>
                   {roleBadge(currentUser.role)}
                 </div>
 
-                <div className="pt-2 border-t border-[#262832] text-xs text-[#a0a4b2] leading-relaxed">
+                <p className="m-0 pt-3 border-t border-[var(--border)] text-sm text-[var(--muted)] leading-relaxed">
                   {currentUser.role === 'admin'
-                    ? 'Bạn có toàn quyền đăng Sub Cộng đồng, xóa/duyệt sub lỗi và cấp quyền cho tài khoản khác.'
+                    ? 'Bạn có toàn quyền đăng Sub Cộng đồng, xóa hoặc duyệt phụ đề lỗi và cấp quyền cho tài khoản khác.'
                     : currentUser.role === 'contributor'
-                    ? 'Tài khoản của bạn được phép xuất bản phụ đề AI & file .SRT/.VTT lên kho Cộng đồng.'
-                    : 'Bạn có thể lưu danh sách Yêu thích, lưu Playlist và giữ bản sub AI/.SRT riêng trong tài khoản cá nhân.'}
-                </div>
+                    ? 'Tài khoản của bạn được phép xuất bản phụ đề AI và tệp .SRT/.VTT lên kho Cộng đồng.'
+                    : 'Bạn có thể lưu danh sách Yêu thích, lưu Playlist và giữ bản phụ đề AI/.SRT riêng trong tài khoản cá nhân.'}
+                </p>
               </div>
 
               {currentUser.role !== 'admin' && (
                 <form
                   onSubmit={handleClaimAdmin}
-                  className="p-3.5 rounded-xl bg-[#131418] border border-[#282b36] space-y-2.5"
+                  className="p-4 bg-[var(--surface)] border border-[var(--border)] space-y-3"
                 >
-                  <div className="text-xs font-semibold text-[#f7c873] flex items-center gap-1.5">
-                    <KeyRound className="w-3.5 h-3.5 text-[#e04f3e]" />
-                    Nâng cấp lên Admin bằng mã bí mật
+                  <div className="flex items-center gap-2">
+                    <KeyRound className="w-4 h-4 text-[var(--text)]" strokeWidth={1.5} />
+                    <span className="osd text-[var(--text)]">Nâng cấp Admin bằng mã bí mật</span>
                   </div>
-                  <div className="flex gap-2">
-                    <input
-                      type="password"
-                      value={adminSecret}
-                      onChange={(e) => setAdminSecret(e.target.value)}
-                      placeholder="Nhập ADMIN_SECRET..."
-                      className="flex-1 bg-[#1b1d24] border border-[#2d313d] rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none focus:border-[#e04f3e]"
-                    />
-                    <button
-                      type="submit"
-                      disabled={loading || !adminSecret.trim()}
-                      className="px-3 py-1.5 rounded-lg bg-[#e04f3e] hover:bg-[#c94333] text-xs font-semibold text-white disabled:opacity-40"
-                    >
-                      Kích hoạt
-                    </button>
+                  <div className="field">
+                    <label htmlFor="claim-admin-secret">Mã ADMIN_SECRET</label>
+                    <div className="flex gap-2">
+                      <input
+                        id="claim-admin-secret"
+                        type="password"
+                        value={adminSecret}
+                        onChange={(e) => setAdminSecret(e.target.value)}
+                        placeholder="Nhập ADMIN_SECRET..."
+                        className="input flex-1 text-sm"
+                      />
+                      <button
+                        type="submit"
+                        disabled={loading || !adminSecret.trim()}
+                        className="btn btn--primary shrink-0"
+                      >
+                        Kích hoạt
+                      </button>
+                    </div>
                   </div>
                 </form>
               )}
 
               {error && (
-                <div className="p-2.5 rounded-xl bg-red-950/40 border border-red-800/60 text-xs text-red-200 flex items-center gap-2">
-                  <AlertCircle className="w-4 h-4 text-red-400 shrink-0" />
+                <div className="notice notice--danger flex items-center gap-2" role="alert">
+                  <AlertCircle className="w-4 h-4 shrink-0" strokeWidth={1.5} />
                   <span>{error}</span>
                 </div>
               )}
 
-              <div className="flex justify-end gap-2 pt-2 border-t border-[#262830]">
+              <div className="row justify-end pt-3 border-t border-[var(--border)]">
                 <button
+                  type="button"
                   onClick={() => {
                     onLogout();
                     onClose();
                   }}
-                  className="px-4 py-2 rounded-xl bg-[#252834] hover:bg-red-900/50 hover:text-red-200 text-xs font-semibold text-[#c5c9d6] transition-colors"
+                  className="btn btn--danger"
                 >
                   Đăng xuất
                 </button>
-                <button
-                  onClick={onClose}
-                  className="px-4 py-2 rounded-xl bg-[#e04f3e] hover:bg-[#c94333] text-xs font-semibold text-white"
-                >
+                <button type="button" onClick={onClose} className="btn btn--primary">
                   Đóng
                 </button>
               </div>
             </div>
           ) : (
             <form onSubmit={handleSubmit} className="space-y-4">
-              <div className="flex rounded-xl bg-[#121316] p-1 border border-[#262830]">
+              <div className="tabs" role="tablist" aria-label="Chọn hình thức xác thực">
                 <button
                   type="button"
+                  role="tab"
+                  aria-selected={tab === 'login'}
                   onClick={() => {
                     setTab('login');
                     setError(null);
                   }}
-                  className={`flex-1 py-2 rounded-lg text-xs font-semibold transition-colors ${
-                    tab === 'login'
-                      ? 'bg-[#e04f3e] text-white'
-                      : 'text-[#8b909e] hover:text-white'
-                  }`}
+                  className="tab"
                 >
                   Đăng nhập
                 </button>
                 <button
                   type="button"
+                  role="tab"
+                  aria-selected={tab === 'register'}
                   onClick={() => {
                     setTab('register');
                     setError(null);
                   }}
-                  className={`flex-1 py-2 rounded-lg text-xs font-semibold transition-colors ${
-                    tab === 'register'
-                      ? 'bg-[#e04f3e] text-white'
-                      : 'text-[#8b909e] hover:text-white'
-                  }`}
+                  className="tab"
                 >
                   Đăng ký tài khoản
                 </button>
               </div>
 
-              <div className="space-y-3">
-                <div>
-                  <label className="text-[11px] font-semibold text-[#9ca1af] block mb-1">
-                    Tên đăng nhập
-                  </label>
+              <div className="stack">
+                <div className="field">
+                  <label htmlFor="auth-username">Tên đăng nhập</label>
                   <input
+                    id="auth-username"
                     type="text"
                     required
                     value={username}
                     onChange={(e) => setUsername(e.target.value)}
                     placeholder="vd: sakurachan"
-                    className="w-full bg-[#121316] border border-[#2c2f38] rounded-xl px-3.5 py-2 text-xs text-white focus:outline-none focus:border-[#e04f3e]"
+                    className="input"
                   />
                 </div>
 
                 {tab === 'register' && (
-                  <div>
-                    <label className="text-[11px] font-semibold text-[#9ca1af] block mb-1">
-                      Tên hiển thị (tùy chọn)
-                    </label>
+                  <div className="field">
+                    <label htmlFor="auth-display-name">Tên hiển thị (tùy chọn)</label>
                     <input
+                      id="auth-display-name"
                       type="text"
                       value={displayName}
                       onChange={(e) => setDisplayName(e.target.value)}
                       placeholder="vd: Sakura Học Tiếng Nhật"
-                      className="w-full bg-[#121316] border border-[#2c2f38] rounded-xl px-3.5 py-2 text-xs text-white focus:outline-none focus:border-[#e04f3e]"
+                      className="input"
                     />
                   </div>
                 )}
 
-                <div>
-                  <label className="text-[11px] font-semibold text-[#9ca1af] block mb-1">
-                    Mật khẩu (tối thiểu 6 ký tự)
-                  </label>
+                <div className="field">
+                  <label htmlFor="auth-password">Mật khẩu (tối thiểu 6 ký tự)</label>
                   <input
+                    id="auth-password"
                     type="password"
                     required
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="••••••"
-                    className="w-full bg-[#121316] border border-[#2c2f38] rounded-xl px-3.5 py-2 text-xs text-white focus:outline-none focus:border-[#e04f3e]"
+                    className="input"
                   />
                 </div>
 
                 {tab === 'register' && (
-                  <div className="pt-1">
+                  <div className="space-y-2 pt-1">
                     <button
                       type="button"
                       onClick={() => setShowAdminInput((v) => !v)}
-                      className="text-[11px] text-[#8b909e] hover:text-[#f7c873] flex items-center gap-1"
+                      className="btn w-full justify-start"
                     >
-                      <ShieldCheck className="w-3.5 h-3.5 text-[#e04f3e]" />
+                      <ShieldCheck className="w-4 h-4" strokeWidth={1.5} />
                       {showAdminInput ? 'Ẩn mã kích hoạt Admin' : 'Có mã kích hoạt Admin?'}
                     </button>
                     {showAdminInput && (
-                      <input
-                        type="password"
-                        value={adminSecret}
-                        onChange={(e) => setAdminSecret(e.target.value)}
-                        placeholder="Nhập ADMIN_SECRET (để trống nếu là người dùng thường)"
-                        className="mt-2 w-full bg-[#121316] border border-[#2c2f38] rounded-xl px-3.5 py-2 text-xs text-white focus:outline-none focus:border-[#e04f3e]"
-                      />
+                      <div className="field">
+                        <label htmlFor="register-admin-secret">Mã ADMIN_SECRET</label>
+                        <input
+                          id="register-admin-secret"
+                          type="password"
+                          value={adminSecret}
+                          onChange={(e) => setAdminSecret(e.target.value)}
+                          placeholder="Để trống nếu là tài khoản thường"
+                          className="input"
+                        />
+                      </div>
                     )}
                   </div>
                 )}
               </div>
 
               {error && (
-                <div className="p-2.5 rounded-xl bg-red-950/40 border border-red-800/60 text-xs text-red-200 flex items-center gap-2">
-                  <AlertCircle className="w-4 h-4 text-red-400 shrink-0" />
+                <div className="notice notice--danger flex items-center gap-2" role="alert">
+                  <AlertCircle className="w-4 h-4 shrink-0" strokeWidth={1.5} />
                   <span>{error}</span>
                 </div>
               )}
 
-              <button
-                type="submit"
-                disabled={loading}
-                className="w-full py-2.5 rounded-xl bg-[#e04f3e] hover:bg-[#c94333] text-xs font-bold text-white shadow-md flex items-center justify-center gap-2 disabled:opacity-50"
-              >
-                {loading && <Loader2 className="w-4 h-4 animate-spin" />}
+              <button type="submit" disabled={loading} className="btn btn--primary w-full">
+                {loading && <Loader2 className="w-4 h-4 animate-spin" strokeWidth={1.5} />}
                 {tab === 'login' ? 'Đăng nhập ngay' : 'Tạo tài khoản'}
               </button>
             </form>

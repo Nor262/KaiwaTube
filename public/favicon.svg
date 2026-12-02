@@ -1,4 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <rect width="64" height="64" rx="14" fill="#e04f3e"/>
-  <text x="32" y="45" font-family="sans-serif" font-size="36" font-weight="700" text-anchor="middle" fill="#ffffff">日</text>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64"><rect width="64" height="64" fill="#0B0B0C"/><path fill="#E9E7E0" transform="translate(5.43 45) scale(0.02 -0.02)" d="M672 35 827 67V567Q827 653 805.0 704.5Q783 756 733.5 778.5Q684 801 600 801Q532 801 456 776Q384 751 316 697V67L471 35V0H59V35L214 67V756Q198 763 159.0 775.0Q120 787 52 804V830L288 901H302L315 740Q362 780 400 808Q452 845 496.0 865.0Q540 885 581.5 893.0Q623 901 667 901Q807 901 868.0 827.5Q929 754 929 596V67L1084 35V0H672Z"/><rect x="30.62" y="45.65" width="17.20" height="1.93" fill="#E9E7E0"/><circle cx="54.27" cy="21.78" r="4.30" fill="#E5372B"/></svg>

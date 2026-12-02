@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { AlertCircle, History, ListVideo, RefreshCw, Sparkles, Trash2 } from 'lucide-react';
+import { RefreshCw, Trash2 } from 'lucide-react';
 import { YouTubeSearchPlaylist, YouTubeSearchVideo } from '../types';
 import { fetchHomeFeedApi } from '../services/api';
 import {
@@ -65,7 +65,7 @@ export const HomeFeedView: React.FC<HomeFeedViewProps> = ({
       setVideos(data.videos || []);
       setPlaylists(data.playlists || []);
     } catch (err: any) {
-      setErrorMsg(err?.message || 'Không tải được bảng tin YouTube.');
+      setErrorMsg(err?.message || 'Chưa tải được bảng tin YouTube. Kiểm tra mạng rồi thử lại.');
     } finally {
       setLoading(false);
     }
@@ -75,23 +75,28 @@ export const HomeFeedView: React.FC<HomeFeedViewProps> = ({
     loadTopic(topic);
   }, [topic]);
 
+  const activeCategoryLabel =
+    categories.find((c) => c.id === topic)?.label || 'Tất cả';
+
   return (
-    <div className="flex-1 flex flex-col min-h-0 bg-[#0f0f0f] overflow-y-auto">
-      {/* YouTube-style Sticky Category Chips Bar */}
-      <div className="sticky top-0 z-20 bg-[#0f0f0f]/95 backdrop-blur-md border-b border-white/[0.06] px-4 sm:px-6 py-3">
-        <div className="flex items-center gap-2.5 overflow-x-auto no-scrollbar">
+    <div className="flex-1 flex flex-col min-h-0 bg-[var(--bg)] overflow-y-auto">
+      {/* Sticky Minimal Nor Filter Tab Bar */}
+      <div className="sticky top-0 z-20 bg-[var(--bg)] border-b border-[var(--border)]">
+        <div
+          className="nor-workspace flex items-center gap-6 overflow-x-auto no-scrollbar"
+          role="group"
+          aria-label="Chủ đề học tiếng Nhật"
+        >
           {categories.map((cat) => {
             const active = topic === cat.id;
             return (
               <button
                 key={cat.id}
+                type="button"
                 onClick={() => setTopic(cat.id)}
                 data-testid={`home-chip-${cat.id}`}
-                className={`px-3.5 py-1.5 rounded-lg text-[13px] font-medium whitespace-nowrap transition-colors ${
-                  active
-                    ? 'bg-[#f1f1f1] text-[#0f0f0f]'
-                    : 'bg-[#272727] hover:bg-[#3f3f3f] text-[#f1f1f1]'
-                }`}
+                aria-pressed={active}
+                className="nor-filter-tab shrink-0"
               >
                 {cat.label}
               </button>
@@ -100,20 +105,30 @@ export const HomeFeedView: React.FC<HomeFeedViewProps> = ({
         </div>
       </div>
 
-      <div className="px-4 sm:px-6 py-5 space-y-8 max-w-[1680px] w-full mx-auto">
-        {/* Recent watch history from real user clicks (localStorage, never fake mockdata) */}
+      <div className="nor-workspace py-6 space-y-8">
+        {/* Page Heading */}
+        <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[var(--border)] pb-4">
+          <div>
+            <span className="osd rec block mb-1">KHO VIDEO · {activeCategoryLabel}</span>
+            <h2 className="m-0">Học tiếng Nhật qua video</h2>
+          </div>
+          {!loading && (
+            <span className="osd tabular-nums">
+              {videos.length} VIDEO · {playlists.length} PLAYLIST
+            </span>
+          )}
+        </div>
+
+        {/* Recent Watch History */}
         {recentItems.length > 0 && topic === 'all' && (
-          <section className="space-y-3">
-            <div className="flex items-center justify-between">
-              <h2 className="text-[15px] font-semibold text-[#f1f1f1] flex items-center gap-2">
-                <History className="w-4 h-4 text-[#e04f3e]" />
-                Tiếp tục xem gần đây
-              </h2>
-              <button
-                onClick={onClearRecent}
-                className="text-xs text-[#9ca1af] hover:text-white flex items-center gap-1 px-2 py-1 rounded-lg hover:bg-white/5"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
+          <section className="space-y-4">
+            <div className="flex items-center justify-between gap-3 flex-wrap">
+              <div>
+                <span className="osd block">TAPE GẦN ĐÂY</span>
+                <h3 className="m-0">Tiếp tục xem</h3>
+              </div>
+              <button type="button" onClick={onClearRecent} className="btn">
+                <Trash2 className="w-4 h-4" strokeWidth={1.5} />
                 Xóa lịch sử
               </button>
             </div>
@@ -122,22 +137,23 @@ export const HomeFeedView: React.FC<HomeFeedViewProps> = ({
               {recentItems.slice(0, 4).map((item) => (
                 <button
                   key={`${item.listId || ''}-${item.videoId}`}
+                  type="button"
                   onClick={() => onOpenRecent(item)}
-                  className="flex items-center gap-3 p-2.5 rounded-xl bg-[#18191e] hover:bg-[#23252d] border border-white/5 text-left transition-colors group"
+                  className="flex items-center gap-3 p-3 bg-[var(--surface)] border border-[var(--border)] hover:border-[var(--border-strong)] text-left transition-colors cursor-pointer min-w-0"
                 >
                   <img
                     src={item.thumbnail || `https://i.ytimg.com/vi/${item.videoId}/mqdefault.jpg`}
                     alt={item.title}
-                    className="w-24 aspect-video rounded-lg object-cover shrink-0 bg-black"
+                    className="w-24 aspect-video object-cover shrink-0 bg-[var(--noir)] border border-[var(--border)]"
                   />
                   <div className="min-w-0 flex-1">
-                    <div className="text-xs font-medium text-[#f1f1f1] line-clamp-2 group-hover:text-white">
+                    <div className="font-sans text-sm font-medium text-[var(--text)] line-clamp-2 leading-snug">
                       {item.title}
                     </div>
-                    <div className="text-[11px] text-[#aaaaaa] mt-1 truncate">
+                    <div className="text-xs text-[var(--muted)] mt-1 truncate tabular-nums">
                       {item.author || 'YouTube'}
                       {item.lastTime && item.lastTime > 5
-                        ? ` • Tiếp tục từ ${Math.floor(item.lastTime / 60)}:${String(
+                        ? ` · ${Math.floor(item.lastTime / 60)}:${String(
                             Math.floor(item.lastTime % 60)
                           ).padStart(2, '0')}`
                         : ''}
@@ -150,44 +166,50 @@ export const HomeFeedView: React.FC<HomeFeedViewProps> = ({
         )}
 
         {errorMsg && (
-          <div className="p-4 rounded-xl bg-red-500/10 border border-red-500/25 flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5 text-sm text-red-200">
-              <AlertCircle className="w-5 h-5 text-red-400 shrink-0" />
-              <span>{errorMsg}</span>
-            </div>
+          <div
+            className="notice notice--danger flex flex-wrap items-center justify-between gap-3"
+            role="alert"
+          >
+            <span>{errorMsg}</span>
             <button
+              type="button"
               onClick={() => loadTopic(topic)}
-              className="px-3 py-1.5 rounded-lg bg-red-500/20 hover:bg-red-500/30 text-xs font-semibold text-white flex items-center gap-1.5"
+              className="btn btn--danger"
             >
-              <RefreshCw className="w-3.5 h-3.5" />
+              <RefreshCw className="w-4 h-4" strokeWidth={1.5} />
               Thử lại
             </button>
           </div>
         )}
 
-        {/* Loading Skeleton */}
+        {/* Loading State */}
         {loading ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-x-4 gap-y-7">
-            {Array.from({ length: 12 }).map((_, idx) => (
-              <div key={idx} className="space-y-3 animate-pulse">
-                <div className="aspect-video w-full rounded-xl bg-[#202127]" />
-                <div className="flex gap-3">
-                  <div className="w-9 h-9 rounded-full bg-[#202127] shrink-0" />
-                  <div className="flex-1 space-y-2 pt-0.5">
-                    <div className="h-3.5 bg-[#202127] rounded w-11/12" />
-                    <div className="h-3.5 bg-[#202127] rounded w-7/12" />
-                    <div className="h-3 bg-[#1b1c21] rounded w-5/12" />
+          <div className="space-y-4">
+            <p className="osd" role="status">
+              Đang tải danh sách video…
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
+              {Array.from({ length: 8 }).map((_, idx) => (
+                <div
+                  key={idx}
+                  className="bg-[var(--surface)] border border-[var(--border)]"
+                >
+                  <div className="aspect-video w-full bg-[var(--bg)] border-b border-[var(--border)]" />
+                  <div className="p-3.5 space-y-2">
+                    <div className="h-4 bg-[var(--bg)] w-11/12" />
+                    <div className="h-4 bg-[var(--bg)] w-7/12" />
+                    <div className="h-3 bg-[var(--bg)] w-5/12 mt-3" />
                   </div>
                 </div>
-              </div>
-            ))}
+              ))}
+            </div>
           </div>
         ) : (
           <>
-            {/* Main YouTube Video Grid */}
+            {/* Main Video Grid */}
             <section className="space-y-4">
               {videos.length > 0 ? (
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-x-4 gap-y-7">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
                   {videos.map((v) => (
                     <YouTubeVideoCard
                       key={v.videoId}
@@ -200,21 +222,23 @@ export const HomeFeedView: React.FC<HomeFeedViewProps> = ({
                   ))}
                 </div>
               ) : (
-                <div className="py-16 text-center text-sm text-[#8a8f9e] space-y-2">
-                  <Sparkles className="w-8 h-8 text-[#e04f3e] mx-auto" />
-                  <p>Không có video nào trong chủ đề này. Hãy thử chủ đề khác hoặc tìm kiếm ở thanh trên!</p>
+                <div className="empty">
+                  <span className="osd">Chưa có băng nào</span>
+                  <p>Chưa có video nào trong chủ đề này. Chọn chủ đề khác hoặc tìm kiếm ở thanh trên.</p>
                 </div>
               )}
             </section>
 
-            {/* Real YouTube Playlists Shelf */}
+            {/* Playlists Shelf */}
             {playlists.length > 0 && (
-              <section className="space-y-4 pt-4 border-t border-white/[0.06]">
-                <h2 className="text-[16px] font-semibold text-[#f1f1f1] flex items-center gap-2">
-                  <ListVideo className="w-5 h-5 text-[#e04f3e]" />
-                  Playlist YouTube ({playlists.length})
-                </h2>
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-x-4 gap-y-7">
+              <section className="space-y-4 pt-6 border-t border-[var(--border)]">
+                <div className="flex items-end justify-between gap-3">
+                  <div>
+                    <span className="osd block">DANH SÁCH PHÁT</span>
+                    <h3 className="m-0">Playlist YouTube ({playlists.length})</h3>
+                  </div>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
                   {playlists.map((pl) => (
                     <YouTubePlaylistCard
                       key={pl.listId}

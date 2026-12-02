@@ -129,57 +129,62 @@ export const SubtitleControlBar: React.FC<SubtitleControlBarProps> = ({
   };
 
   return (
-    <div className="p-2.5 border-b border-[#262830] bg-[#14151a] space-y-2 shrink-0">
-      {/* Row 1: Track Switcher Dropdown */}
-      <div className="flex items-center gap-2">
-        <select
-          aria-label="Chọn nguồn phụ đề"
-          value={selectedValue}
-          onChange={(e) => handleSelectChange(e.target.value)}
-          className="flex-1 min-w-0 bg-[#1b1d24] border border-[#313544] rounded-lg px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-[#e04f3e]"
-        >
-          <option value="youtube_cc">
-            📄 Sub gốc YouTube CC (Mặc định{hasRawYouTubeSub ? '' : ' - trống'})
-          </option>
+    <div className="p-3 border-b border-[var(--border)] bg-[var(--surface)] space-y-3 shrink-0">
+      {/* Row 1: Track Switcher Dropdown + AI Merge */}
+      <div className="flex flex-wrap sm:flex-nowrap items-stretch gap-2">
+        <div className="field flex-1 min-w-0">
+          <label htmlFor="subtitle-source-select" className="sr-only">
+            Chọn nguồn phụ đề
+          </label>
+          <select
+            id="subtitle-source-select"
+            aria-label="Chọn nguồn phụ đề"
+            value={selectedValue}
+            onChange={(e) => handleSelectChange(e.target.value)}
+            className="input text-xs pr-8 truncate bg-[var(--bg)]"
+          >
+            <option value="youtube_cc">
+              Sub gốc YouTube CC (Mặc định{hasRawYouTubeSub ? '' : ' - trống'})
+            </option>
 
-          {communityTracks.length > 0 && (
-            <optgroup label="👑 Sub Cộng đồng (Admin / CTV duyệt)">
-              {communityTracks.map((t) => (
-                <option key={`c-${t.id}`} value={`community:${t.id}`}>
-                  👑 {t.title} • {t.authorName} ({t.cueCount} câu)
-                </option>
-              ))}
-            </optgroup>
-          )}
-
-          {personalTracks.length > 0 && (
-            <optgroup label="💾 Sub cá nhân đã lưu của tôi">
-              {personalTracks.map((t) => (
-                <option key={`p-${t.id}`} value={`personal:${t.id}`}>
-                  {t.sourceType === 'ai_merged' ? '🤖' : '📁'} {t.title} ({t.cueCount} câu)
-                </option>
-              ))}
-            </optgroup>
-          )}
-
-          {sessionTrackTitle &&
-            (activeSourceKind === 'session_ai' || activeSourceKind === 'session_upload') && (
-              <option value="session">✨ {sessionTrackTitle} (Phiên hiện tại)</option>
+            {communityTracks.length > 0 && (
+              <optgroup label="Sub Cộng đồng (Admin / CTV duyệt)">
+                {communityTracks.map((t) => (
+                  <option key={`c-${t.id}`} value={`community:${t.id}`}>
+                    [Cộng đồng] {t.title} · {t.authorName} ({t.cueCount} câu)
+                  </option>
+                ))}
+              </optgroup>
             )}
-        </select>
 
-        {/* AI Merge Button */}
+            {personalTracks.length > 0 && (
+              <optgroup label="Sub cá nhân đã lưu">
+                {personalTracks.map((t) => (
+                  <option key={`p-${t.id}`} value={`personal:${t.id}`}>
+                    [{t.sourceType === 'ai_merged' ? 'AI' : 'Tệp'}] {t.title} ({t.cueCount} câu)
+                  </option>
+                ))}
+              </optgroup>
+            )}
+
+            {sessionTrackTitle &&
+              (activeSourceKind === 'session_ai' || activeSourceKind === 'session_upload') && (
+                <option value="session">[Phiên hiện tại] {sessionTrackTitle}</option>
+              )}
+          </select>
+        </div>
+
         <button
           type="button"
           onClick={onRunAiMerge}
           disabled={Boolean(aiMergingStatus)}
-          className="px-2.5 py-1.5 rounded-lg bg-[#e04f3e] hover:bg-[#c94333] text-white text-xs font-semibold flex items-center gap-1.5 shrink-0 transition-colors disabled:opacity-50"
-          title="Dùng Gemini AI gộp các mảnh YouTube CC thành câu hoàn chỉnh + dịch mượt toàn tập"
+          className="btn btn--primary shrink-0"
+          title="Dùng Gemini AI gộp các mảnh YouTube CC thành câu hoàn chỉnh và dịch toàn tập"
         >
           {aiMergingStatus ? (
-            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            <Loader2 className="w-4 h-4 animate-spin" strokeWidth={1.5} />
           ) : (
-            <Sparkles className="w-3.5 h-3.5" />
+            <Sparkles className="w-4 h-4" strokeWidth={1.5} />
           )}
           AI Gộp câu
         </button>
@@ -187,28 +192,28 @@ export const SubtitleControlBar: React.FC<SubtitleControlBarProps> = ({
 
       {/* Live AI Progress Status */}
       {aiMergingStatus && (
-        <div className="text-[11px] text-[#f7c873] bg-[#201f1b] border border-[#f7c873]/30 rounded-lg px-2.5 py-1.5 flex items-center gap-2">
-          <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0 text-[#e04f3e]" />
+        <div
+          role="status"
+          className="notice notice--warn flex items-center gap-2 text-xs"
+        >
+          <Loader2 className="w-4 h-4 animate-spin shrink-0" strokeWidth={1.5} />
           <span>{aiMergingStatus}</span>
         </div>
       )}
 
-      {/* Row 2: Contextual Actions (Publish Community / Save Personal / Edit / Delete / Report) */}
-      <div className="flex items-center justify-between gap-2 flex-wrap text-[11px]">
-        <div className="flex items-center gap-1.5 flex-wrap">
+      {/* Row 2: Contextual Actions */}
+      <div className="flex items-center justify-between gap-2 flex-wrap">
+        <div className="flex items-center gap-2 flex-wrap">
           {activeSourceKind !== 'youtube_cc' && (
             <button
               type="button"
               onClick={onToggleEditMode}
-              className={`px-2 py-1 rounded-md border flex items-center gap-1 transition-colors ${
-                editMode
-                  ? 'bg-[#e04f3e]/20 border-[#e04f3e] text-[#f7c873]'
-                  : 'bg-[#1d1f27] border-[#2e3240] text-[#b4b9c8] hover:text-white'
-              }`}
+              aria-pressed={editMode}
+              className={`btn ${editMode ? 'btn--primary' : ''}`}
               title="Bật chế độ chỉnh sửa trực tiếp câu thoại hoặc gộp 2 câu liền kề"
             >
-              <Pencil className="w-3 h-3" />
-              {editMode ? 'Đang bật Sửa câu' : 'Sửa / Gộp nhanh'}
+              <Pencil className="w-3.5 h-3.5" strokeWidth={1.5} />
+              {editMode ? 'Đang sửa' : 'Sửa / Gộp'}
             </button>
           )}
 
@@ -216,10 +221,10 @@ export const SubtitleControlBar: React.FC<SubtitleControlBarProps> = ({
             <button
               type="button"
               onClick={() => void onSaveEdits()}
-              className="px-2 py-1 rounded-md bg-emerald-700 hover:bg-emerald-600 text-white font-semibold flex items-center gap-1"
+              className="btn btn--primary"
             >
-              <Save className="w-3 h-3" />
-              Lưu chỉnh sửa
+              <Save className="w-3.5 h-3.5" strokeWidth={1.5} />
+              Lưu sửa
             </button>
           )}
 
@@ -235,10 +240,10 @@ export const SubtitleControlBar: React.FC<SubtitleControlBarProps> = ({
                 );
                 setShowPublishBox((v) => !v);
               }}
-              className="px-2 py-1 rounded-md bg-[#f7c873]/15 hover:bg-[#f7c873]/25 border border-[#f7c873]/40 text-[#f7c873] font-semibold flex items-center gap-1"
+              className="btn"
             >
-              <Crown className="w-3 h-3" />
-              Công khai Cộng đồng
+              <Crown className="w-3.5 h-3.5" strokeWidth={1.5} />
+              Công khai
             </button>
           )}
 
@@ -246,8 +251,8 @@ export const SubtitleControlBar: React.FC<SubtitleControlBarProps> = ({
             (activeSourceKind === 'user_saved' ||
               activeSourceKind === 'session_ai' ||
               activeSourceKind === 'session_upload') && (
-              <span className="text-[10.5px] text-[#8b909e] flex items-center gap-1">
-                <Lock className="w-3 h-3 text-[#7a7f8c]" />
+              <span className="text-xs text-[var(--muted)] flex items-center gap-1.5">
+                <Lock className="w-3.5 h-3.5 shrink-0" strokeWidth={1.5} />
                 {currentUser
                   ? 'Chỉ lưu tài khoản cá nhân'
                   : 'Đăng nhập để lưu vào tài khoản cá nhân'}
@@ -256,22 +261,22 @@ export const SubtitleControlBar: React.FC<SubtitleControlBarProps> = ({
         </div>
 
         {/* Right: Report / Delete active track */}
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-2">
           {activeCommunityTrack && currentUser && (
             <button
               type="button"
               onClick={() => setShowReportBox((v) => !v)}
-              className="px-2 py-1 rounded-md bg-[#1d1f27] hover:bg-amber-950/50 border border-[#2e3240] text-[#b4b9c8] hover:text-amber-300 flex items-center gap-1"
+              className="btn"
               title="Báo cáo Admin nếu bản sub cộng đồng này bị sai hoặc lệch"
             >
               {reportDone ? (
                 <>
-                  <Check className="w-3 h-3 text-emerald-400" />
+                  <Check className="w-3.5 h-3.5 text-[var(--ok)]" strokeWidth={1.5} />
                   Đã báo lỗi
                 </>
               ) : (
                 <>
-                  <Flag className="w-3 h-3" />
+                  <Flag className="w-3.5 h-3.5" strokeWidth={1.5} />
                   Báo sai
                 </>
               )}
@@ -282,10 +287,10 @@ export const SubtitleControlBar: React.FC<SubtitleControlBarProps> = ({
             <button
               type="button"
               onClick={() => void onDeleteCommunityTrack(activeCommunityTrack.id)}
-              className="px-2 py-1 rounded-md bg-red-950/50 hover:bg-red-900/70 border border-red-800/40 text-red-200 flex items-center gap-1"
+              className="btn btn--danger"
               title="Xóa bản sub Cộng đồng này"
             >
-              <Trash2 className="w-3 h-3" />
+              <Trash2 className="w-3.5 h-3.5" strokeWidth={1.5} />
               Xóa
             </button>
           )}
@@ -294,10 +299,10 @@ export const SubtitleControlBar: React.FC<SubtitleControlBarProps> = ({
             <button
               type="button"
               onClick={() => void onDeletePersonalTrack(activePersonalTrack.id)}
-              className="px-2 py-1 rounded-md bg-[#1d1f27] hover:bg-red-950/50 border border-[#2e3240] text-[#b4b9c8] hover:text-red-300 flex items-center gap-1"
+              className="btn btn--danger"
               title="Xóa bản sub cá nhân này"
             >
-              <Trash2 className="w-3 h-3" />
+              <Trash2 className="w-3.5 h-3.5" strokeWidth={1.5} />
               Xóa cá nhân
             </button>
           )}
@@ -306,54 +311,80 @@ export const SubtitleControlBar: React.FC<SubtitleControlBarProps> = ({
 
       {/* Inline Publish Community Form */}
       {showPublishBox && canPublishCurrent && (
-        <div className="p-2 rounded-lg bg-[#1b1d24] border border-[#f7c873]/40 flex items-center gap-2">
-          <input
-            type="text"
-            value={publishTitle}
-            onChange={(e) => setPublishTitle(e.target.value)}
-            placeholder="Tên bản sub cộng đồng..."
-            className="flex-1 bg-[#121316] border border-[#2e3240] rounded-md px-2.5 py-1 text-xs text-white focus:outline-none focus:border-[#f7c873]"
-          />
-          <button
-            type="button"
-            disabled={publishing}
-            onClick={async () => {
-              setPublishing(true);
-              try {
-                await onPublishCommunity(publishTitle.trim() || 'Sub Cộng đồng');
-                setShowPublishBox(false);
-              } finally {
-                setPublishing(false);
-              }
-            }}
-            className="px-2.5 py-1 rounded-md bg-[#f7c873] text-[#121316] font-bold text-xs hover:bg-[#ffe099] disabled:opacity-50"
-          >
-            {publishing ? 'Đang đăng...' : 'Xác nhận đăng'}
-          </button>
+        <div className="p-3 bg-[var(--bg)] border border-[var(--border-strong)] space-y-2">
+          <div className="field">
+            <label htmlFor="publish-community-title">Tên bản phụ đề cộng đồng</label>
+            <input
+              id="publish-community-title"
+              type="text"
+              value={publishTitle}
+              onChange={(e) => setPublishTitle(e.target.value)}
+              placeholder="Nhập tên bản sub cộng đồng..."
+              className="input text-sm"
+            />
+          </div>
+          <div className="row justify-end">
+            <button
+              type="button"
+              onClick={() => setShowPublishBox(false)}
+              className="btn"
+            >
+              Hủy
+            </button>
+            <button
+              type="button"
+              disabled={publishing}
+              onClick={async () => {
+                setPublishing(true);
+                try {
+                  await onPublishCommunity(publishTitle.trim() || 'Sub Cộng đồng');
+                  setShowPublishBox(false);
+                } finally {
+                  setPublishing(false);
+                }
+              }}
+              className="btn btn--primary"
+            >
+              {publishing ? 'Đang đăng...' : 'Xác nhận đăng'}
+            </button>
+          </div>
         </div>
       )}
 
       {/* Inline Report Form */}
       {showReportBox && activeCommunityTrack && (
-        <div className="p-2 rounded-lg bg-[#1b1d24] border border-amber-700/40 flex items-center gap-2">
-          <input
-            type="text"
-            value={reportReason}
-            onChange={(e) => setReportReason(e.target.value)}
-            placeholder="Mô tả lỗi phụ đề..."
-            className="flex-1 bg-[#121316] border border-[#2e3240] rounded-md px-2.5 py-1 text-xs text-white focus:outline-none focus:border-amber-500"
-          />
-          <button
-            type="button"
-            onClick={async () => {
-              await onReportCommunityTrack(activeCommunityTrack.id, reportReason);
-              setShowReportBox(false);
-              setReportDone(true);
-            }}
-            className="px-2.5 py-1 rounded-md bg-amber-600 hover:bg-amber-500 text-white font-semibold text-xs"
-          >
-            Gửi báo cáo
-          </button>
+        <div className="p-3 bg-[var(--bg)] border border-[var(--warn)] space-y-2">
+          <div className="field">
+            <label htmlFor="report-community-reason">Mô tả lỗi phụ đề</label>
+            <input
+              id="report-community-reason"
+              type="text"
+              value={reportReason}
+              onChange={(e) => setReportReason(e.target.value)}
+              placeholder="Mô tả lỗi phụ đề..."
+              className="input text-sm"
+            />
+          </div>
+          <div className="row justify-end">
+            <button
+              type="button"
+              onClick={() => setShowReportBox(false)}
+              className="btn"
+            >
+              Hủy
+            </button>
+            <button
+              type="button"
+              onClick={async () => {
+                await onReportCommunityTrack(activeCommunityTrack.id, reportReason);
+                setShowReportBox(false);
+                setReportDone(true);
+              }}
+              className="btn btn--primary"
+            >
+              Gửi báo cáo
+            </button>
+          </div>
         </div>
       )}
     </div>

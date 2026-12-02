@@ -21,6 +21,9 @@ import {
   UserCheck,
   Shield,
   X,
+  Menu,
+  Moon,
+  Sun,
 } from 'lucide-react';
 import {
   ActiveSubtitleSourceKind,
@@ -86,8 +89,10 @@ import { FavoritesView } from './components/FavoritesView';
 import { SubtitleControlBar } from './components/SubtitleControlBar';
 import { AnalysisTabPanel } from './components/AnalysisTabPanel';
 import { SettingsModal } from './components/SettingsModal';
+import { NorLogo } from './components/NorLogo';
 
 const RECENT_STORAGE_KEY = 'nihongo_recent_watch';
+const THEME_STORAGE_KEY = 'nor_theme';
 
 function loadRecentFromStorage(): RecentWatchItem[] {
   try {
@@ -129,8 +134,21 @@ function formatPlaybackClock(secFloat: number): string {
 }
 
 export function App() {
+  // Theme (Nor default: Light for Level C workspace, toggleable to Dark)
+  const [theme, setTheme] = useState<'light' | 'dark'>(() => {
+    try {
+      const saved = localStorage.getItem(THEME_STORAGE_KEY);
+      return saved === 'dark' ? 'dark' : 'light';
+    } catch {
+      return 'light';
+    }
+  });
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
   // Navigation & Route Mode
-  const [appMode, setAppMode] = useState<'home' | 'watch' | 'search' | 'favorites'>('home');
+  const [appMode, setAppMode] = useState<
+    'home' | 'watch' | 'search' | 'favorites' | 'not_found'
+  >('home');
   const [searchQuery, setSearchQuery] = useState('');
   const [urlInput, setUrlInput] = useState('');
   const [recentItems, setRecentItems] = useState<RecentWatchItem[]>(loadRecentFromStorage);
@@ -238,6 +256,13 @@ export function App() {
       }
     }
   }, []);
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme);
+    try {
+      localStorage.setItem(THEME_STORAGE_KEY, theme);
+    } catch {}
+  }, [theme]);
 
   useLayoutEffect(() => {
     if (appMode === 'watch' && timeDisplayRef.current) {
@@ -991,6 +1016,10 @@ export function App() {
       else if (syncUrl === 'replace') replaceAppUrl(state);
       return;
     }
+    if (state.mode === 'not_found') {
+      setAppMode('not_found');
+      return;
+    }
 
     if (state.anime) {
       await loadSeries(state.anime, state.ep || 1, {
@@ -1462,761 +1491,883 @@ export function App() {
     `${currentMediaFavoritePayload.itemType}:${currentMediaFavoritePayload.itemId}`
   );
 
-  return (
-    <div className="h-screen flex bg-[#0f0f0f] text-[#f3f2ef] overflow-hidden select-none">
-      {/* Left Sidebar (Collapsible) */}
-      <aside
-        className={`${
-          sidebarCollapsed ? 'w-16 items-center' : 'w-56'
-        } bg-[#141519] border-r border-white/[0.06] flex flex-col justify-between p-3 shrink-0 transition-all duration-200 select-none`}
-      >
-        <div className="space-y-5 w-full">
-          {/* Logo & Collapse Button */}
-          <div
-            className={`flex ${
-              sidebarCollapsed ? 'flex-col gap-2 items-center' : 'items-center justify-between px-1'
-            } pt-1`}
+  const renderSidebarNav = (collapsed: boolean, closeMobileDrawer = false) => (
+    <>
+      <nav className="space-y-1.5 w-full" aria-label="Điều hướng chính">
+        <button
+          type="button"
+          onClick={() => {
+            goHome();
+            if (closeMobileDrawer) setMobileMenuOpen(false);
+          }}
+          aria-current={appMode === 'home' ? 'page' : undefined}
+          className={`nor-nav-item ${collapsed ? 'justify-center px-0' : ''}`}
+          title="Trang chủ"
+        >
+          <Home className="w-4 h-4 shrink-0" strokeWidth={1.5} />
+          {!collapsed && <span className="truncate">Trang chủ</span>}
+        </button>
+
+        {videoId && (
+          <button
+            type="button"
+            onClick={() => {
+              returnToWatchPlayer();
+              if (closeMobileDrawer) setMobileMenuOpen(false);
+            }}
+            aria-current={appMode === 'watch' ? 'page' : undefined}
+            className={`nor-nav-item ${collapsed ? 'justify-center px-0' : ''}`}
+            title="Phòng học Video"
           >
-            <div
-              onClick={goHome}
-              className="flex items-center gap-2.5 overflow-hidden cursor-pointer"
-              title="Về Trang chủ KaiwaTube"
-            >
-              <div className="w-8 h-8 rounded-lg bg-[#e04f3e] flex items-center justify-center font-bold text-white text-base shadow-md shrink-0">
-                日
+            <Play className="w-4 h-4 shrink-0" strokeWidth={1.5} />
+            {!collapsed && <span className="truncate">Phòng học Video</span>}
+          </button>
+        )}
+
+        <button
+          type="button"
+          onClick={() => {
+            setAppMode('search');
+            pushAppUrl({ mode: 'search', q: searchQuery });
+            if (closeMobileDrawer) setMobileMenuOpen(false);
+          }}
+          aria-current={appMode === 'search' ? 'page' : undefined}
+          className={`nor-nav-item ${collapsed ? 'justify-center px-0' : ''}`}
+          title="Tìm kiếm YouTube"
+        >
+          <Search className="w-4 h-4 shrink-0" strokeWidth={1.5} />
+          {!collapsed && <span className="truncate">Tìm kiếm YouTube</span>}
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setAppMode('favorites');
+            pushAppUrl({ mode: 'favorites' });
+            if (closeMobileDrawer) setMobileMenuOpen(false);
+          }}
+          aria-current={appMode === 'favorites' ? 'page' : undefined}
+          className={`nor-nav-item ${collapsed ? 'justify-center px-0' : ''}`}
+          title="Yêu thích & Playlist"
+        >
+          <Heart className="w-4 h-4 shrink-0" strokeWidth={1.5} />
+          {!collapsed && (
+            <span className="truncate">
+              Yêu thích {favorites.length > 0 ? `(${favorites.length})` : ''}
+            </span>
+          )}
+        </button>
+      </nav>
+
+      <div className="space-y-1.5 w-full pt-3 border-t border-[var(--border)]">
+        {currentUser?.role === 'admin' && (
+          <button
+            type="button"
+            onClick={() => {
+              setShowAdminModal(true);
+              if (closeMobileDrawer) setMobileMenuOpen(false);
+            }}
+            className={`nor-nav-item ${collapsed ? 'justify-center px-0' : ''}`}
+            title="Quản trị Phân quyền & Kiểm duyệt"
+          >
+            <Shield className="w-4 h-4 shrink-0" strokeWidth={1.5} />
+            {!collapsed && <span className="truncate">Quản trị Admin</span>}
+          </button>
+        )}
+
+        <button
+          type="button"
+          onClick={() => {
+            setShowAuthModal(true);
+            if (closeMobileDrawer) setMobileMenuOpen(false);
+          }}
+          className={`nor-nav-item ${collapsed ? 'justify-center px-0' : ''}`}
+          title="Tài khoản & Phân quyền"
+        >
+          <UserCheck className="w-4 h-4 shrink-0" strokeWidth={1.5} />
+          {!collapsed && (
+            <div className="text-left min-w-0">
+              <div className="truncate">
+                {currentUser ? currentUser.displayName : 'Đăng nhập / Đăng ký'}
               </div>
-              {!sidebarCollapsed && (
-                <span className="font-bold text-base tracking-tight truncate">
-                  KaiwaTube
-                </span>
+              {currentUser && (
+                <div className="text-xs text-[var(--muted)] truncate">
+                  {currentUser.role === 'admin'
+                    ? 'Admin'
+                    : currentUser.role === 'contributor'
+                    ? 'Cộng tác viên Sub'
+                    : 'Thành viên'}
+                </div>
               )}
             </div>
+          )}
+        </button>
 
-            <button
-              onClick={() => setSidebarCollapsed((v) => !v)}
-              className="p-1 rounded-lg text-[#8b909e] hover:text-white hover:bg-[#23252d] transition-colors shrink-0"
-              title={sidebarCollapsed ? 'Mở rộng sidebar' : 'Thu nhỏ sidebar'}
-            >
-              {sidebarCollapsed ? (
-                <PanelLeft className="w-4 h-4 text-[#e04f3e]" />
-              ) : (
-                <PanelLeftClose className="w-4 h-4" />
-              )}
-            </button>
-          </div>
+        <button
+          type="button"
+          onClick={() => {
+            setShowSettings(true);
+            if (closeMobileDrawer) setMobileMenuOpen(false);
+          }}
+          className={`nor-nav-item ${collapsed ? 'justify-center px-0' : ''}`}
+          title="Cài đặt AI & Model"
+        >
+          <Settings className="w-4 h-4 shrink-0" strokeWidth={1.5} />
+          {!collapsed && <span className="truncate">Cài đặt AI & Model</span>}
+        </button>
+      </div>
+    </>
+  );
 
-          {/* Navigation */}
-          <nav className="space-y-1.5 text-sm w-full">
-            <button
-              onClick={goHome}
-              className={`w-full flex items-center ${
-                sidebarCollapsed ? 'justify-center px-0' : 'px-3'
-              } py-2.5 rounded-xl font-medium transition-colors ${
-                appMode === 'home'
-                  ? 'bg-[#272727] text-white'
-                  : 'text-[#a0a4b0] hover:bg-[#1f2128] hover:text-white'
-              }`}
-              title="Trang chủ YouTube"
-            >
-              <Home className="w-4 h-4 text-[#e04f3e] shrink-0" />
-              {!sidebarCollapsed && <span className="ml-2.5 truncate">Trang chủ</span>}
-            </button>
+  return (
+    <div className="h-screen flex flex-col bg-[var(--bg)] text-[var(--text)] overflow-hidden">
+      {/* Global Status Toast */}
+      {statusToast && (
+        <div role="status" aria-live="polite" className="nor-toast">
+          {statusToast}
+        </div>
+      )}
 
-            {videoId && (
-              <button
-                onClick={returnToWatchPlayer}
-                className={`w-full flex items-center ${
-                  sidebarCollapsed ? 'justify-center px-0' : 'px-3'
-                } py-2.5 rounded-xl font-medium transition-colors ${
-                  appMode === 'watch'
-                    ? 'bg-[#272727] text-white'
-                    : 'text-[#a0a4b0] hover:bg-[#1f2128] hover:text-white'
-                }`}
-                title="Đang phát"
-              >
-                <Play className="w-4 h-4 text-[#e04f3e] shrink-0" />
-                {!sidebarCollapsed && <span className="ml-2.5 truncate">Phòng học Video</span>}
-              </button>
+      {/* Nor Top Header Bar */}
+      <header className="nor-bar shrink-0">
+        <div className="nor-bar__brand">
+          <button
+            type="button"
+            onClick={() => setMobileMenuOpen(true)}
+            aria-label="Mở menu điều hướng"
+            className="nor-ghost-btn md:hidden"
+          >
+            <Menu className="w-4 h-4" strokeWidth={1.5} />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setSidebarCollapsed((v) => !v)}
+            aria-label={sidebarCollapsed ? 'Mở rộng thanh bên' : 'Thu gọn thanh bên'}
+            title={sidebarCollapsed ? 'Mở rộng thanh bên' : 'Thu gọn thanh bên'}
+            className="nor-ghost-btn hidden md:inline-flex"
+          >
+            {sidebarCollapsed ? (
+              <PanelLeft className="w-4 h-4" strokeWidth={1.5} />
+            ) : (
+              <PanelLeftClose className="w-4 h-4" strokeWidth={1.5} />
             )}
+          </button>
 
-            <button
-              onClick={() => {
-                setAppMode('search');
-                pushAppUrl({ mode: 'search', q: searchQuery });
-              }}
-              className={`w-full flex items-center ${
-                sidebarCollapsed ? 'justify-center px-0' : 'px-3'
-              } py-2.5 rounded-xl font-medium transition-colors ${
-                appMode === 'search'
-                  ? 'bg-[#272727] text-white'
-                  : 'text-[#a0a4b0] hover:bg-[#1f2128] hover:text-white'
-              }`}
-              title="Tìm kiếm YouTube"
-            >
-              <Search className="w-4 h-4 text-[#e04f3e] shrink-0" />
-              {!sidebarCollapsed && <span className="ml-2.5 truncate">Tìm kiếm YouTube</span>}
-            </button>
-
-            <button
-              onClick={() => {
-                setAppMode('favorites');
-                pushAppUrl({ mode: 'favorites' });
-              }}
-              className={`w-full flex items-center ${
-                sidebarCollapsed ? 'justify-center px-0' : 'px-3'
-              } py-2.5 rounded-xl font-medium transition-colors ${
-                appMode === 'favorites'
-                  ? 'bg-[#272727] text-white'
-                  : 'text-[#a0a4b0] hover:bg-[#1f2128] hover:text-white'
-              }`}
-              title="Yêu thích & Playlist"
-            >
-              <Heart className="w-4 h-4 text-[#e04f3e] shrink-0" />
-              {!sidebarCollapsed && (
-                <span className="ml-2.5 truncate">
-                  Yêu thích {favorites.length > 0 ? `(${favorites.length})` : ''}
-                </span>
-              )}
-            </button>
-          </nav>
+          <button
+            type="button"
+            onClick={goHome}
+            aria-label="Về trang chính KaiwaTube"
+            className="inline-flex items-center gap-3 bg-transparent border-0 p-0 cursor-pointer text-[var(--text)] min-h-[44px]"
+          >
+            <NorLogo />
+            <span className="osd hidden sm:inline">/ kaiwatube</span>
+          </button>
         </div>
 
-        {/* Bottom Account + Admin + Settings */}
-        <div className="space-y-1.5 w-full pt-3 border-t border-[#24262f]">
-          {currentUser?.role === 'admin' && (
-            <button
-              onClick={() => setShowAdminModal(true)}
-              className={`w-full flex items-center ${
-                sidebarCollapsed ? 'justify-center px-0' : 'px-3'
-              } py-2 rounded-xl text-xs font-semibold text-[#f7c873] bg-[#e04f3e]/15 hover:bg-[#e04f3e]/25 border border-[#e04f3e]/30 transition-colors`}
-              title="Quản trị Phân quyền & Kiểm duyệt"
+        {/* Unified Hairline Search & URL Omnibox */}
+        <form
+          onSubmit={handleLoadUrlOrSearch}
+          className="order-last md:order-none w-full md:w-auto md:flex-1 md:max-w-xl flex items-stretch border border-[var(--border-strong)] bg-[var(--surface)] focus-within:border-[var(--text)] transition-colors"
+        >
+          <label htmlFor="header-search-input" className="sr-only">
+            Tìm kiếm video, playlist hoặc dán liên kết YouTube
+          </label>
+          <div className="relative flex-1 min-w-0 flex items-center">
+            <input
+              id="header-search-input"
+              type="text"
+              value={urlInput}
+              onChange={(e) => setUrlInput(e.target.value)}
+              placeholder="Tìm video, playlist hoặc dán link YouTube..."
+              data-testid="header-search-input"
+              className="w-full min-h-[42px] bg-transparent border-0 px-3.5 pr-9 text-sm text-[var(--text)] placeholder:text-[var(--muted)] focus:outline-none"
+            />
+            {urlInput && (
+              <button
+                type="button"
+                onClick={() => setUrlInput('')}
+                aria-label="Xóa từ khóa tìm kiếm"
+                className="absolute right-1 top-1/2 -translate-y-1/2 inline-flex items-center justify-center w-8 h-8 bg-transparent border-0 text-[var(--muted)] hover:text-[var(--text)] cursor-pointer"
+              >
+                <X className="w-4 h-4" strokeWidth={1.5} />
+              </button>
+            )}
+          </div>
+          <button
+            type="submit"
+            aria-label="Tìm kiếm"
+            title="Tìm kiếm"
+            data-testid="header-search-submit"
+            className="inline-flex items-center justify-center gap-1.5 min-h-[42px] px-3.5 bg-transparent hover:bg-[var(--text)] hover:text-[var(--bg)] text-[var(--text)] border-0 border-l border-[var(--border)] font-osd text-[1.0625rem] tracking-[0.05em] uppercase cursor-pointer transition-colors shrink-0"
+          >
+            <Search className="w-4 h-4" strokeWidth={1.5} />
+            <span className="hidden sm:inline">Tìm</span>
+          </button>
+        </form>
+
+        {/* Right Header Actions */}
+        <div className="flex items-center gap-2 shrink-0">
+          {appMode === 'watch' && (
+            <label
+              title="Nạp tệp phụ đề .SRT hoặc .VTT"
+              className="nor-bar-btn cursor-pointer"
             >
-              <Shield className="w-4 h-4 shrink-0 text-[#e04f3e]" />
-              {!sidebarCollapsed && <span className="ml-2.5 truncate">Quản trị Admin</span>}
-            </button>
+              <Upload className="w-4 h-4" strokeWidth={1.5} />
+              <span className="hidden lg:inline">Nạp .SRT / .VTT</span>
+              <input
+                type="file"
+                accept=".srt,.vtt"
+                onChange={handleUploadSubtitle}
+                className="hidden"
+              />
+            </label>
           )}
 
           <button
-            onClick={() => setShowAuthModal(true)}
-            className={`w-full flex items-center ${
-              sidebarCollapsed ? 'justify-center px-0' : 'px-3'
-            } py-2 rounded-xl text-xs text-[#d0d4e0] hover:bg-[#1f2128] hover:text-white transition-colors`}
-            title="Tài khoản & Phân quyền"
+            type="button"
+            onClick={() => setTheme((prev) => (prev === 'light' ? 'dark' : 'light'))}
+            aria-label={theme === 'light' ? 'Chuyển sang giao diện tối' : 'Chuyển sang giao diện sáng'}
+            title={theme === 'light' ? 'Chuyển sang giao diện tối' : 'Chuyển sang giao diện sáng'}
+            data-testid="theme-toggle-btn"
+            className="nor-bar-btn"
           >
-            <UserCheck className="w-4 h-4 shrink-0 text-[#f7c873]" />
-            {!sidebarCollapsed && (
-              <div className="ml-2.5 text-left min-w-0">
-                <div className="font-semibold truncate">
-                  {currentUser ? currentUser.displayName : 'Đăng nhập / Đăng ký'}
-                </div>
-                {currentUser && (
-                  <div className="text-[10px] text-[#8b909e] truncate">
-                    {currentUser.role === 'admin'
-                      ? '👑 Admin'
-                      : currentUser.role === 'contributor'
-                      ? '✓ Cộng tác viên Sub'
-                      : 'Thành viên'}
-                  </div>
-                )}
-              </div>
+            {theme === 'light' ? (
+              <>
+                <Moon className="w-4 h-4" strokeWidth={1.5} />
+                <span className="hidden sm:inline">Tối</span>
+              </>
+            ) : (
+              <>
+                <Sun className="w-4 h-4" strokeWidth={1.5} />
+                <span className="hidden sm:inline">Sáng</span>
+              </>
             )}
           </button>
 
           <button
-            onClick={() => setShowSettings(true)}
-            className={`w-full flex items-center ${
-              sidebarCollapsed ? 'justify-center px-0' : 'px-3'
-            } py-2 rounded-xl text-xs text-[#a0a4b0] hover:bg-[#1f2128] hover:text-white transition-colors`}
-            title="Cài đặt API Key & Model"
+            type="button"
+            onClick={() => setShowAuthModal(true)}
+            aria-label={currentUser ? `Tài khoản ${currentUser.displayName}` : 'Đăng nhập'}
+            title={currentUser ? currentUser.displayName : 'Đăng nhập'}
+            className="nor-bar-btn"
           >
-            <Settings className="w-4 h-4 shrink-0 text-[#8b909e]" />
-            {!sidebarCollapsed && <span className="ml-2.5 truncate">Cài đặt AI & Model</span>}
+            <UserCheck className="w-4 h-4" strokeWidth={1.5} />
+            <span className="hidden sm:inline truncate max-w-[120px]">
+              {currentUser ? currentUser.displayName : 'Đăng nhập'}
+            </span>
           </button>
         </div>
-      </aside>
+      </header>
 
-      {/* Main Content */}
-      <div className="flex-1 flex flex-col min-w-0 relative">
-        {/* Global Status Toast */}
-        {statusToast && (
-          <div className="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-xl bg-[#1f222c] border border-[#e04f3e]/60 text-xs font-medium text-white shadow-2xl">
-            {statusToast}
-          </div>
-        )}
+      {/* Body Shell: Sidebar + Workspace */}
+      <div className="flex-1 flex min-h-0 overflow-hidden relative">
+        {/* Desktop Collapsible Sidebar (~240px expanded) */}
+        <aside
+          className={`hidden md:flex ${
+            sidebarCollapsed ? 'w-[68px] items-center' : 'w-[240px]'
+          } bg-[var(--bg)] border-r border-[var(--border)] flex-col justify-between p-3 shrink-0`}
+        >
+          {renderSidebarNav(sidebarCollapsed, false)}
+        </aside>
 
-        {/* Top Header (YouTube-style Search Bar) */}
-        <header className="h-14 border-b border-white/[0.06] bg-[#0f0f0f] px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-4 shrink-0">
-          <div className="hidden lg:block w-16 shrink-0" />
-
-          <form
-            onSubmit={handleLoadUrlOrSearch}
-            className="flex-1 min-w-0 max-w-2xl mx-auto flex items-center rounded-full bg-[#121212] border border-[#303030] focus-within:border-[#3ea6ff] overflow-hidden"
-          >
-            <div className="relative flex-1 min-w-0 flex items-center">
-              <Search className="hidden sm:block w-4 h-4 text-[#7a7f8c] ml-4 shrink-0" />
-              <input
-                type="text"
-                value={urlInput}
-                onChange={(e) => setUrlInput(e.target.value)}
-                placeholder="Tìm kiếm video, playlist hoặc dán link YouTube..."
-                data-testid="header-search-input"
-                className="w-full min-w-0 bg-transparent px-3 py-1.5 text-sm text-white placeholder-[#888888] focus:outline-none"
-              />
-              {urlInput && (
-                <button
-                  type="button"
-                  onClick={() => setUrlInput('')}
-                  title="Xóa tìm kiếm"
-                  className="p-1.5 mr-1 rounded-full text-[#aaaaaa] hover:text-white hover:bg-white/10 shrink-0"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              )}
-            </div>
-            <button
-              type="submit"
-              title="Tìm kiếm"
-              data-testid="header-search-submit"
-              className="px-3.5 sm:px-5 py-2 bg-[#222222] hover:bg-[#303030] border-l border-[#303030] text-[#f1f1f1] flex items-center justify-center transition-colors shrink-0"
+        {/* Mobile Drawer Menu (<= 760px) */}
+        {mobileMenuOpen && (
+          <div className="md:hidden fixed inset-0 z-50 flex">
+            <div
+              className="fixed inset-0 bg-[#000000B3]"
+              onClick={() => setMobileMenuOpen(false)}
+              aria-hidden="true"
+            />
+            <aside
+              role="dialog"
+              aria-modal="true"
+              aria-label="Menu điều hướng"
+              className="relative z-10 w-[260px] max-w-[85vw] bg-[var(--bg)] border-r border-[var(--border-strong)] p-4 flex flex-col justify-between gap-4"
             >
-              <Search className="w-4 h-4" />
-            </button>
-          </form>
-
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-            {appMode === 'watch' && (
-              <label
-                title="Nạp .SRT / .VTT"
-                className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-full bg-[#222222] hover:bg-[#303030] text-xs font-medium cursor-pointer transition-colors"
-              >
-                <Upload className="w-3.5 h-3.5 text-[#e04f3e]" />
-                <span className="hidden sm:inline">Nạp .SRT / .VTT</span>
-                <input
-                  type="file"
-                  accept=".srt,.vtt"
-                  onChange={handleUploadSubtitle}
-                  className="hidden"
-                />
-              </label>
-            )}
-
-            <button
-              onClick={() => setShowAuthModal(true)}
-              className="flex items-center gap-1.5 px-2.5 sm:px-3.5 py-1.5 rounded-full bg-[#222222] hover:bg-[#303030] text-xs font-semibold text-[#f7c873] transition-colors border border-white/10"
-              title={currentUser ? currentUser.displayName : 'Đăng nhập'}
-            >
-              <UserCheck className="w-3.5 h-3.5 text-[#e04f3e]" />
-              <span className="hidden sm:inline truncate max-w-[120px]">
-                {currentUser ? currentUser.displayName : 'Đăng nhập'}
-              </span>
-            </button>
-          </div>
-        </header>
-
-        {/* Workspace Area: Home Feed vs Search View vs Favorites View vs Watch View */}
-        {appMode === 'home' ? (
-          <HomeFeedView
-            onSelectVideo={(v: YouTubeSearchVideo) => {
-              void loadYouTubeVideo(v.videoId, {
-                titleHint: v.title,
-                syncUrl: 'push',
-              });
-            }}
-            onSelectPlaylist={(pl: YouTubeSearchPlaylist) => {
-              void loadYouTubePlaylist(pl.listId, { syncUrl: 'push' });
-            }}
-            onOpenRecent={(item) => {
-              if (item.listId) {
-                void loadYouTubePlaylist(item.listId, {
-                  videoId: item.videoId,
-                  startTime: item.lastTime || 0,
-                  syncUrl: 'push',
-                });
-              } else {
-                void loadYouTubeVideo(item.videoId, {
-                  titleHint: item.title,
-                  startTime: item.lastTime || 0,
-                  syncUrl: 'push',
-                });
-              }
-            }}
-            recentItems={recentItems}
-            onClearRecent={() => {
-              setRecentItems([]);
-              try {
-                localStorage.removeItem(RECENT_STORAGE_KEY);
-              } catch {}
-            }}
-            favoriteKeys={favoriteKeys}
-            onToggleFavorite={handleToggleFavorite}
-          />
-        ) : appMode === 'search' ? (
-          <YouTubeSearchView
-            query={searchQuery}
-            onQuerySelect={(q) => {
-              setUrlInput(q);
-              setSearchQuery(q);
-              pushAppUrl({ mode: 'search', q });
-            }}
-            onSelectVideo={(v: YouTubeSearchVideo) => {
-              void loadYouTubeVideo(v.videoId, {
-                titleHint: v.title,
-                syncUrl: 'push',
-              });
-            }}
-            onSelectPlaylist={(pl: YouTubeSearchPlaylist) => {
-              void loadYouTubePlaylist(pl.listId, { syncUrl: 'push' });
-            }}
-            favoriteKeys={favoriteKeys}
-            onToggleFavorite={handleToggleFavorite}
-            onBackHome={goHome}
-          />
-        ) : appMode === 'favorites' ? (
-          <FavoritesView
-            currentUser={currentUser}
-            favorites={favorites}
-            onOpenFavorite={(fav) => {
-              if (fav.itemType === 'anime') {
-                void loadSeries(fav.itemId, fav.meta?.lastEp || 1, { syncUrl: 'push' });
-              } else if (fav.itemType === 'playlist') {
-                void loadYouTubePlaylist(fav.itemId, {
-                  videoId: fav.meta?.lastVideoId,
-                  syncUrl: 'push',
-                });
-              } else {
-                void loadYouTubeVideo(fav.itemId, {
-                  titleHint: fav.title,
-                  syncUrl: 'push',
-                });
-              }
-            }}
-            onDeleteFavorite={async (t, id) => {
-              await deleteFavorite(t, id);
-              setFavorites((prev) =>
-                prev.filter((f) => !(f.itemType === t && f.itemId === id))
-              );
-            }}
-            onOpenAuthModal={() => setShowAuthModal(true)}
-            onBackToPlayer={goHome}
-          />
-        ) : (
-          /* Watch Mode: Video + Subtitle + Right Learning Panel */
-          <div className="flex-1 flex flex-col lg:flex-row min-h-0 overflow-y-auto lg:overflow-hidden">
-            {/* Left Main Player Column */}
-            <main className="lg:flex-1 flex flex-col p-3 sm:p-4 gap-3 min-w-0 lg:overflow-y-auto">
-              <div className="flex items-center justify-between gap-3 text-sm font-semibold text-white">
-                <div className="flex items-center gap-2 min-w-0">
-                  <span className="truncate">
-                    {seriesTitle}
-                    {sourceKind === 'anime' && currentEpNum
-                      ? ` • Tập ${currentEpNum}`
-                      : sourceKind === 'yt_playlist'
-                      ? (() => {
-                          const cur = playlist.find((p) => p.videoId === videoId);
-                          return cur ? ` • ${cur.title}` : '';
-                        })()
-                      : ''}
-                  </span>
-                </div>
-
-                <div className="flex items-center gap-2 shrink-0">
+              <div className="space-y-4">
+                <div className="flex items-center justify-between gap-2 pb-3 border-b border-[var(--border)]">
+                  <div className="flex items-center gap-2">
+                    <NorLogo />
+                    <span className="osd">/ kaiwatube</span>
+                  </div>
                   <button
                     type="button"
-                    onClick={() => void handleToggleFavorite(currentMediaFavoritePayload)}
-                    className={`px-2.5 py-1 rounded-lg text-xs font-medium flex items-center gap-1.5 border transition-colors ${
-                      isCurrentMediaFavorited
-                        ? 'bg-[#e04f3e]/20 border-[#e04f3e] text-[#f7c873]'
-                        : 'bg-[#1c1e24] border-[#2c303c] text-[#b4b9c8] hover:text-white hover:border-[#e04f3e]/60'
-                    }`}
-                    title={isCurrentMediaFavorited ? 'Đã lưu Yêu thích' : 'Lưu vào mục Yêu thích'}
+                    onClick={() => setMobileMenuOpen(false)}
+                    aria-label="Đóng menu điều hướng"
+                    className="nor-icon-btn"
                   >
-                    <Heart
-                      className={`w-3.5 h-3.5 ${
-                        isCurrentMediaFavorited ? 'fill-[#e04f3e] text-[#e04f3e]' : ''
-                      }`}
-                    />
-                    {isCurrentMediaFavorited ? 'Đã lưu' : 'Lưu Yêu thích'}
+                    <X className="w-4 h-4" strokeWidth={1.5} />
                   </button>
-
-                  <span ref={timeDisplayRef} className="text-xs text-[#8b909e] font-mono" />
                 </div>
-              </div>
-
-              <div className="w-full aspect-video bg-black rounded-xl overflow-hidden border border-[#262830] relative shadow-lg">
-                <div id="youtube-player-element" className="w-full h-full" />
-                {subLoading && (
-                  <div
-                    data-testid="player-subtitle-gate"
-                    className="absolute inset-0 z-10 bg-black/85 backdrop-blur-sm flex flex-col items-center justify-center gap-3 p-4 text-center"
-                  >
-                    {(mediaThumbnail || videoId) && (
-                      <img
-                        src={mediaThumbnail || `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`}
-                        alt=""
-                        className="absolute inset-0 w-full h-full object-cover opacity-20 pointer-events-none"
-                      />
-                    )}
-                    <div className="relative z-10 flex flex-col items-center gap-2.5 max-w-sm">
-                      <Loader2 className="w-8 h-8 animate-spin text-[#e04f3e]" />
-                      <div className="text-sm font-semibold text-white">
-                        Đang tải phụ đề trước khi phát...
-                      </div>
-                      <p className="text-xs text-[#b8bdd0]">
-                        Video sẽ tự động bắt đầu ngay khi đồng bộ xong phụ đề để tránh lệch hình và lời thoại.
-                      </p>
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              {/* Bilingual Subtitle Box with Kanji Hover & Click */}
-              <div
-                onClick={() => {
-                  if (activeCue) jumpToCue(activeCue);
-                }}
-                className="p-4 rounded-xl bg-[#1a1b20] border border-[#282a33] text-center space-y-2 min-h-[110px] flex flex-col justify-center relative shadow-sm cursor-pointer hover:border-[#383c4a] transition-colors"
-                title="Bấm vào khung để phát lại từ đầu câu thoại này"
-              >
-                {subLoading ? (
-                  <div className="flex items-center justify-center gap-2 text-sm text-[#8b909e]">
-                    <Loader2 className="w-4 h-4 animate-spin text-[#e04f3e]" />
-                    Đang đồng bộ phụ đề tiếng Nhật & tiếng Việt...
-                  </div>
-                ) : activeCue ? (
-                  <div className="space-y-1.5">
-                    <div className="text-2xl font-semibold text-[#f7c873] leading-relaxed tracking-wide">
-                      <InteractiveJapaneseText
-                        text={activeCue.ja}
-                        apiKey={apiKey}
-                        geminiModel={geminiModel}
-                        onHoverChange={handleWordHoverChange}
-                        onSentenceClick={() => handleAnalyzeCue(activeCue)}
-                      />
-                    </div>
-                    {activeCue.vi && (
-                      <div className="text-sm font-medium text-[#c8cdd9] leading-normal">
-                        {activeCue.vi}
-                      </div>
-                    )}
-                  </div>
-                ) : subError ? (
-                  <div className="flex items-center justify-center gap-2 text-xs text-amber-300">
-                    <AlertCircle className="w-4 h-4 shrink-0" />
-                    <span>{subError}</span>
-                  </div>
-                ) : (
-                  <div className="text-xs text-[#6e7382] italic">
-                    (Đoạn nhạc hoặc im lặng • Chờ lời thoại tiếp theo)
-                  </div>
-                )}
-              </div>
-
-              {/* Learning Controls */}
-              <div className="flex flex-wrap items-center justify-center gap-2 sm:gap-3 py-1">
-                <button
-                  onClick={() => stepCue(-1)}
-                  className="p-2 rounded-lg bg-[#1f2128] hover:bg-[#2a2d37] text-[#d0d3dc] transition-colors"
-                  title="Lùi 1 câu"
-                >
-                  <SkipBack className="w-4 h-4" />
-                </button>
-                <button
-                  onClick={() =>
-                    isPlaying
-                      ? playerRef.current?.pauseVideo()
-                      : playerRef.current?.playVideo()
-                  }
-                  className="p-3 rounded-full bg-[#e04f3e] hover:bg-[#c94333] text-white shadow-md transition-all active:scale-95"
-                >
-                  {isPlaying ? (
-                    <Pause className="w-5 h-5" />
-                  ) : (
-                    <Play className="w-5 h-5 ml-0.5" />
-                  )}
-                </button>
-                <button
-                  onClick={() => stepCue(1)}
-                  className="p-2 rounded-lg bg-[#1f2128] hover:bg-[#2a2d37] text-[#d0d3dc] transition-colors"
-                  title="Tiến 1 câu"
-                >
-                  <SkipForward className="w-4 h-4" />
-                </button>
-                <button
-                  onClick={() => setLoopCue((v) => !v)}
-                  className={`p-2 rounded-lg border text-xs flex items-center gap-1 transition-colors ${
-                    loopCue
-                      ? 'bg-[#e04f3e]/20 border-[#e04f3e] text-[#e04f3e]'
-                      : 'bg-[#1f2128] border-transparent text-[#a0a4b0]'
-                  }`}
-                  title="Lặp lại câu này"
-                >
-                  <Repeat className="w-4 h-4" />
-                </button>
-                {(activeCue || selectedCue) && (
-                  <button
-                    onClick={() => handleAnalyzeCue((activeCue || selectedCue)!)}
-                    className="ml-2 px-3 py-2 rounded-lg bg-[#23252d] hover:bg-[#2f323d] text-xs font-semibold text-[#f7c873] flex items-center gap-1.5 whitespace-nowrap transition-colors border border-[#3e4350]"
-                  >
-                    <Sparkles className="w-3.5 h-3.5 text-[#e04f3e]" />
-                    AI Giải thích câu này
-                  </button>
-                )}
-              </div>
-            </main>
-
-            {/* Right Panel: Transcript + Deep Analysis + Episodes/Playlist */}
-            <aside className="w-full lg:w-[460px] xl:w-[520px] 2xl:w-[580px] min-h-[420px] lg:min-h-0 border-t lg:border-t-0 lg:border-l border-[#262830] bg-[#17181c] flex flex-col shrink-0 transition-all duration-200">
-              <div className="flex border-b border-[#262830] text-xs font-medium shrink-0">
-                <button
-                  onClick={() => setRightTab('transcript')}
-                  className={`flex-1 py-3 flex items-center justify-center gap-1.5 border-b-2 transition-colors ${
-                    rightTab === 'transcript'
-                      ? 'border-[#e04f3e] text-white'
-                      : 'border-transparent text-[#8b909e] hover:text-white'
-                  }`}
-                >
-                  <MessageSquareText className="w-3.5 h-3.5" />
-                  Hội thoại ({cues.length})
-                </button>
-                <button
-                  onClick={() => setRightTab('analysis')}
-                  className={`flex-1 py-3 flex items-center justify-center gap-1.5 border-b-2 transition-colors ${
-                    rightTab === 'analysis'
-                      ? 'border-[#e04f3e] text-white'
-                      : 'border-transparent text-[#8b909e] hover:text-white'
-                  }`}
-                >
-                  <BookOpen className="w-3.5 h-3.5" />
-                  Phân tích
-                </button>
-                <button
-                  onClick={() => setRightTab('episodes')}
-                  className={`flex-1 py-3 flex items-center justify-center gap-1.5 border-b-2 transition-colors ${
-                    rightTab === 'episodes'
-                      ? 'border-[#e04f3e] text-white'
-                      : 'border-transparent text-[#8b909e] hover:text-white'
-                  }`}
-                >
-                  <ListVideo className="w-3.5 h-3.5" />
-                  {sourceKind === 'yt_playlist' ? 'Playlist' : 'Tập'} ({playlist.length})
-                </button>
-              </div>
-
-              {/* Subtitle Control Bar (Only in Transcript Tab) */}
-              {rightTab === 'transcript' && (
-                <SubtitleControlBar
-                  currentUser={currentUser}
-                  activeSourceKind={activeSourceKind}
-                  activeTrackId={activeTrackId}
-                  hasRawYouTubeSub={rawYouTubeCues.length > 0}
-                  communityTracks={communityTracks}
-                  personalTracks={personalTracks}
-                  sessionTrackTitle={
-                    activeSourceKind === 'session_ai'
-                      ? sessionAiTrack?.title || null
-                      : activeSourceKind === 'session_upload'
-                      ? sessionUploadTrack?.title || null
-                      : null
-                  }
-                  aiMergingStatus={aiMergingStatus}
-                  editMode={editMode}
-                  hasUnsavedEdits={hasUnsavedEdits}
-                  onSelectYouTubeCC={() => {
-                    applyTrackCues(rawYouTubeCues);
-                    setActiveSourceKind('youtube_cc');
-                    setActiveTrackId(null);
-                    setEditMode(false);
-                    setHasUnsavedEdits(false);
-                  }}
-                  onSelectCommunityTrack={(tr) => {
-                    applyTrackCues(tr.cues);
-                    setActiveSourceKind('community');
-                    setActiveTrackId(tr.id);
-                    setEditMode(false);
-                    setHasUnsavedEdits(false);
-                  }}
-                  onSelectPersonalTrack={(tr) => {
-                    applyTrackCues(tr.cues);
-                    setActiveSourceKind('user_saved');
-                    setActiveTrackId(tr.id);
-                    setEditMode(false);
-                    setHasUnsavedEdits(false);
-                  }}
-                  onSelectSessionTrack={() => {
-                    if (sessionAiTrack) {
-                      applyTrackCues(sessionAiTrack.cues);
-                      setActiveSourceKind('session_ai');
-                      setActiveTrackId(null);
-                    } else if (sessionUploadTrack) {
-                      applyTrackCues(sessionUploadTrack.cues);
-                      setActiveSourceKind('session_upload');
-                      setActiveTrackId(null);
-                    }
-                  }}
-                  onRunAiMerge={() => void handleRunAiMerge()}
-                  onPublishCommunity={async (title) => {
-                    const sourceType =
-                      activeSourceKind === 'session_upload' ||
-                      personalTracks.find((t) => t.id === activeTrackId)?.sourceType === 'uploaded'
-                        ? 'uploaded'
-                        : 'ai_merged';
-                    const published = await publishCommunitySubtitle({
-                      videoId,
-                      title,
-                      sourceType,
-                      cues,
-                    });
-                    await refreshSavedTracks(videoId);
-                    setActiveSourceKind('community');
-                    setActiveTrackId(published.id);
-                    setHasUnsavedEdits(false);
-                    showToast(`Đã công khai "${title}" cho toàn cộng đồng!`);
-                  }}
-                  onDeleteCommunityTrack={async (id) => {
-                    await deleteCommunitySubtitle(id);
-                    await refreshSavedTracks(videoId);
-                    setCues(rawYouTubeCues);
-                    cuesRef.current = rawYouTubeCues;
-                    setActiveSourceKind('youtube_cc');
-                    setActiveTrackId(null);
-                    showToast('Đã xóa bản phụ đề cộng đồng.');
-                  }}
-                  onDeletePersonalTrack={async (id) => {
-                    await deletePersonalSubtitle(id);
-                    await refreshSavedTracks(videoId);
-                    setCues(rawYouTubeCues);
-                    cuesRef.current = rawYouTubeCues;
-                    setActiveSourceKind('youtube_cc');
-                    setActiveTrackId(null);
-                    showToast('Đã xóa bản phụ đề cá nhân.');
-                  }}
-                  onReportCommunityTrack={async (id, reason) => {
-                    await reportCommunitySubtitle(id, reason);
-                    showToast('Cảm ơn! Báo cáo của bạn đã được gửi tới Admin.');
-                  }}
-                  onToggleEditMode={() => setEditMode((v) => !v)}
-                  onSaveEdits={handleSaveInlineEdits}
-                />
-              )}
-
-              <div
-                ref={transcriptListRef}
-                onWheel={() => {
-                  if (rightTab !== 'transcript') return;
-                  isUserScrollingRef.current = true;
-                  clearTimeout(userScrollTimeoutRef.current);
-                  userScrollTimeoutRef.current = setTimeout(() => {
-                    isUserScrollingRef.current = false;
-                  }, 3000);
-                }}
-                onTouchMove={() => {
-                  if (rightTab !== 'transcript') return;
-                  isUserScrollingRef.current = true;
-                  clearTimeout(userScrollTimeoutRef.current);
-                  userScrollTimeoutRef.current = setTimeout(() => {
-                    isUserScrollingRef.current = false;
-                  }, 3000);
-                }}
-                className="relative flex-1 overflow-y-auto p-3 space-y-2.5"
-              >
-                {/* Tab 1: Transcript */}
-                {rightTab === 'transcript' &&
-                  cues.map((cue, cueIdx) => (
-                    <TranscriptCueCard
-                      key={cue.id}
-                      cue={cue}
-                      cueIdx={cueIdx}
-                      isActive={activeCue?.id === cue.id}
-                      editMode={editMode}
-                      canMergeBelow={cueIdx < cues.length - 1}
-                      apiKey={apiKey}
-                      geminiModel={geminiModel}
-                      onWordHoverChange={handleWordHoverChange}
-                      onJumpToCue={handleTranscriptJump}
-                      onAnalyzeCue={handleTranscriptAnalyze}
-                      onMergeBelow={handleTranscriptMergeBelow}
-                      onDeleteLine={handleTranscriptDeleteLine}
-                      onUpdateField={handleTranscriptUpdateField}
-                    />
-                  ))}
-
-                {/* Tab 2: Deep Analysis */}
-                {rightTab === 'analysis' && (
-                  <AnalysisTabPanel
-                    geminiModel={geminiModel}
-                    apiKey={apiKey}
-                    analyzing={analyzing}
-                    analysisError={analysisError}
-                    analysis={analysis}
-                    onOpenSettings={() => setShowSettings(true)}
-                    onRetry={() => {
-                      const target = selectedCue || activeCue;
-                      if (target) void analyzeCueRef.current(target);
-                    }}
-                  />
-                )}
-
-                {/* Tab 3: Episodes / YouTube Playlist Items */}
-                {rightTab === 'episodes' &&
-                  (playlist.length === 0 ? (
-                    <div className="py-12 text-center text-xs text-[#8b909e]">
-                      Video đơn lẻ này không thuộc Playlist nhiều tập.
-                    </div>
-                  ) : (
-                    playlist.map((item) => {
-                      const isCurrentItem =
-                        sourceKind === 'yt_playlist'
-                          ? item.videoId === videoId
-                          : currentEpNum === item.ep_number;
-
-                      return (
-                        <div
-                          key={`${item.ep_number}-${item.videoId}`}
-                          onClick={() => {
-                            if (sourceKind === 'yt_playlist' && currentPlaylistId) {
-                              setCurrentEpNum(item.ep_number);
-                              void loadYouTubeVideo(item.videoId, {
-                                playlistId: currentPlaylistId,
-                                titleHint: seriesTitle,
-                                syncUrl: 'push',
-                                preservePlaylist: true,
-                              });
-                            } else {
-                              void loadSeries(currentSlug, item.ep_number, { syncUrl: 'push' });
-                            }
-                          }}
-                          className={`flex items-center gap-2.5 p-2 rounded-xl cursor-pointer border transition-colors ${
-                            isCurrentItem
-                              ? 'bg-[#222530] border-[#e04f3e]'
-                              : 'bg-[#1c1e24] border-transparent hover:border-[#2e313d]'
-                          }`}
-                        >
-                          <img
-                            src={item.thumbnail}
-                            alt={item.title}
-                            className="w-20 h-12 object-cover rounded-lg shrink-0"
-                          />
-                          <div className="min-w-0 flex-1">
-                            <div className="text-xs font-semibold text-white line-clamp-2">
-                              {item.title}
-                            </div>
-                            <div className="text-[11px] text-[#7a7f8c] mt-0.5 flex items-center gap-2">
-                              {item.duration && <span>{item.duration}</span>}
-                              <span className="truncate">
-                                {sourceKind === 'yt_playlist'
-                                  ? item.author || 'YouTube'
-                                  : currentSlug}
-                              </span>
-                            </div>
-                          </div>
-                        </div>
-                      );
-                    })
-                  ))}
+                {renderSidebarNav(false, true)}
               </div>
             </aside>
           </div>
         )}
+
+        {/* Workspace Area */}
+        <div className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden">
+          {appMode === 'home' ? (
+            <HomeFeedView
+              onSelectVideo={(v: YouTubeSearchVideo) => {
+                void loadYouTubeVideo(v.videoId, {
+                  titleHint: v.title,
+                  syncUrl: 'push',
+                });
+              }}
+              onSelectPlaylist={(pl: YouTubeSearchPlaylist) => {
+                void loadYouTubePlaylist(pl.listId, { syncUrl: 'push' });
+              }}
+              onOpenRecent={(item) => {
+                if (item.listId) {
+                  void loadYouTubePlaylist(item.listId, {
+                    videoId: item.videoId,
+                    startTime: item.lastTime || 0,
+                    syncUrl: 'push',
+                  });
+                } else {
+                  void loadYouTubeVideo(item.videoId, {
+                    titleHint: item.title,
+                    startTime: item.lastTime || 0,
+                    syncUrl: 'push',
+                  });
+                }
+              }}
+              recentItems={recentItems}
+              onClearRecent={() => {
+                setRecentItems([]);
+                try {
+                  localStorage.removeItem(RECENT_STORAGE_KEY);
+                } catch {}
+              }}
+              favoriteKeys={favoriteKeys}
+              onToggleFavorite={handleToggleFavorite}
+            />
+          ) : appMode === 'search' ? (
+            <YouTubeSearchView
+              query={searchQuery}
+              onQuerySelect={(q) => {
+                setUrlInput(q);
+                setSearchQuery(q);
+                pushAppUrl({ mode: 'search', q });
+              }}
+              onSelectVideo={(v: YouTubeSearchVideo) => {
+                void loadYouTubeVideo(v.videoId, {
+                  titleHint: v.title,
+                  syncUrl: 'push',
+                });
+              }}
+              onSelectPlaylist={(pl: YouTubeSearchPlaylist) => {
+                void loadYouTubePlaylist(pl.listId, { syncUrl: 'push' });
+              }}
+              favoriteKeys={favoriteKeys}
+              onToggleFavorite={handleToggleFavorite}
+              onBackHome={goHome}
+            />
+          ) : appMode === 'favorites' ? (
+            <FavoritesView
+              currentUser={currentUser}
+              favorites={favorites}
+              onOpenFavorite={(fav) => {
+                if (fav.itemType === 'anime') {
+                  void loadSeries(fav.itemId, fav.meta?.lastEp || 1, { syncUrl: 'push' });
+                } else if (fav.itemType === 'playlist') {
+                  void loadYouTubePlaylist(fav.itemId, {
+                    videoId: fav.meta?.lastVideoId,
+                    syncUrl: 'push',
+                  });
+                } else {
+                  void loadYouTubeVideo(fav.itemId, {
+                    titleHint: fav.title,
+                    syncUrl: 'push',
+                  });
+                }
+              }}
+              onDeleteFavorite={async (t, id) => {
+                await deleteFavorite(t, id);
+                setFavorites((prev) =>
+                  prev.filter((f) => !(f.itemType === t && f.itemId === id))
+                );
+              }}
+              onOpenAuthModal={() => setShowAuthModal(true)}
+              onBackToPlayer={goHome}
+            />
+          ) : appMode === 'not_found' ? (
+            <main className="flex-1 overflow-y-auto bg-[var(--bg)]">
+              <div className="container section">
+                <div className="empty max-w-xl mx-auto">
+                  <span className="osd rec">404 · Mất tín hiệu</span>
+                  <h1 className="m-0 text-3xl sm:text-4xl">Không tìm thấy trang này.</h1>
+                  <p>Đường dẫn bạn truy cập không tồn tại hoặc đã bị thay đổi.</p>
+                  <button type="button" onClick={goHome} className="btn btn--primary">
+                    Về trang chính
+                  </button>
+                </div>
+              </div>
+            </main>
+          ) : (
+            /* Watch Mode: Video + Subtitle + Right Learning Panel */
+            <div className="flex-1 flex flex-col lg:flex-row min-h-0 overflow-y-auto lg:overflow-hidden">
+              {/* Left Main Player Column */}
+              <main className="lg:flex-1 flex flex-col p-4 sm:p-5 gap-4 min-w-0 lg:overflow-y-auto">
+                <div className="flex items-end justify-between gap-3 flex-wrap pb-3 border-b border-[var(--border)]">
+                  <div className="min-w-0 flex-1">
+                    <span className="osd rec block">Phòng học Video</span>
+                    <h2 className="m-0 mt-1 text-xl sm:text-2xl truncate text-[var(--text)]">
+                      {seriesTitle || 'Đang tải thông tin video…'}
+                      {sourceKind === 'anime' && currentEpNum
+                        ? ` · Tập ${currentEpNum}`
+                        : sourceKind === 'yt_playlist'
+                        ? (() => {
+                            const cur = playlist.find((p) => p.videoId === videoId);
+                            return cur ? ` · ${cur.title}` : '';
+                          })()
+                        : ''}
+                    </h2>
+                  </div>
+
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => void handleToggleFavorite(currentMediaFavoritePayload)}
+                      aria-pressed={isCurrentMediaFavorited}
+                      className={`nor-bar-btn ${
+                        isCurrentMediaFavorited
+                          ? 'border-[var(--rec)] text-[var(--rec)]'
+                          : ''
+                      }`}
+                      title={isCurrentMediaFavorited ? 'Đã lưu Yêu thích' : 'Lưu vào mục Yêu thích'}
+                    >
+                      <Heart
+                        className={`w-4 h-4 ${isCurrentMediaFavorited ? 'fill-current' : ''}`}
+                        strokeWidth={1.5}
+                      />
+                      {isCurrentMediaFavorited ? 'Đã lưu' : 'Yêu thích'}
+                    </button>
+
+                    <span
+                      ref={timeDisplayRef}
+                      className="nor-timecode min-h-[44px] inline-flex items-center px-3 border border-[var(--border)]"
+                    />
+                  </div>
+                </div>
+
+                {/* Square Video Frame */}
+                <div className="w-full aspect-video bg-[var(--noir)] overflow-hidden border border-[var(--border)] relative">
+                  <div id="youtube-player-element" className="w-full h-full" />
+                  {subLoading && (
+                    <div
+                      data-testid="player-subtitle-gate"
+                      className="absolute inset-0 z-10 bg-[var(--noir)] flex flex-col items-center justify-center gap-3 p-4 text-center text-[var(--nga)]"
+                    >
+                      {(mediaThumbnail || videoId) && (
+                        <img
+                          src={mediaThumbnail || `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`}
+                          alt=""
+                          className="absolute inset-0 w-full h-full object-cover opacity-20 pointer-events-none"
+                        />
+                      )}
+                      <div className="relative z-10 flex flex-col items-center gap-2.5 max-w-sm">
+                        <Loader2 className="w-7 h-7 animate-spin text-[var(--nga)]" strokeWidth={1.5} />
+                        <p className="osd rec m-0 text-[var(--nga)]" role="status">
+                          Đang tải phụ đề…
+                        </p>
+                        <p className="m-0 text-xs text-[var(--bac)]">
+                          Video sẽ bắt đầu ngay khi đồng bộ xong phụ đề để tránh lệch hình và lời thoại.
+                        </p>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* Bilingual Subtitle Box with Kanji Hover & Click */}
+                <div
+                  onClick={() => {
+                    if (activeCue) jumpToCue(activeCue);
+                  }}
+                  className="p-4 sm:p-5 bg-[var(--surface)] border border-[var(--border)] border-l-2 border-l-[var(--rec)] text-center space-y-2 min-h-[112px] flex flex-col justify-center relative cursor-pointer hover:border-[var(--border-strong)] transition-colors"
+                  title="Bấm vào khung để phát lại từ đầu câu thoại này"
+                >
+                  {subLoading ? (
+                    <div className="flex items-center justify-center gap-2">
+                      <Loader2 className="w-4 h-4 animate-spin text-[var(--text)]" strokeWidth={1.5} />
+                      <span className="osd" role="status">
+                        Đang đồng bộ phụ đề…
+                      </span>
+                    </div>
+                  ) : activeCue ? (
+                    <div className="space-y-2">
+                      <div className="text-xl sm:text-2xl font-medium text-[var(--text)] leading-relaxed tracking-wide">
+                        <InteractiveJapaneseText
+                          text={activeCue.ja}
+                          apiKey={apiKey}
+                          geminiModel={geminiModel}
+                          onHoverChange={handleWordHoverChange}
+                          onSentenceClick={() => handleAnalyzeCue(activeCue)}
+                        />
+                      </div>
+                      {activeCue.vi && (
+                        <div className="text-sm text-[var(--muted)] leading-normal">
+                          {activeCue.vi}
+                        </div>
+                      )}
+                    </div>
+                  ) : subError ? (
+                    <div className="notice notice--warn flex items-center justify-center gap-2 text-xs">
+                      <AlertCircle className="w-4 h-4 shrink-0" strokeWidth={1.5} />
+                      <span>{subError}</span>
+                    </div>
+                  ) : (
+                    <div className="osd text-base">
+                      Đoạn nhạc hoặc im lặng · Chờ lời thoại tiếp theo
+                    </div>
+                  )}
+                </div>
+
+                {/* Learning Controls */}
+                <div className="flex flex-wrap items-center justify-center gap-2 py-1">
+                  <button
+                    type="button"
+                    onClick={() => stepCue(-1)}
+                    aria-label="Lùi 1 câu"
+                    title="Lùi 1 câu"
+                    className="nor-icon-btn"
+                  >
+                    <SkipBack className="w-4 h-4" strokeWidth={1.5} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      isPlaying
+                        ? playerRef.current?.pauseVideo()
+                        : playerRef.current?.playVideo()
+                    }
+                    aria-label={isPlaying ? 'Tạm dừng video' : 'Phát video'}
+                    title={isPlaying ? 'Tạm dừng' : 'Phát'}
+                    className="btn btn--primary"
+                  >
+                    {isPlaying ? (
+                      <>
+                        <Pause className="w-4 h-4" strokeWidth={1.5} />
+                        Tạm dừng
+                      </>
+                    ) : (
+                      <>
+                        <Play className="w-4 h-4" strokeWidth={1.5} />
+                        Phát
+                      </>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => stepCue(1)}
+                    aria-label="Tiến 1 câu"
+                    title="Tiến 1 câu"
+                    className="nor-icon-btn"
+                  >
+                    <SkipForward className="w-4 h-4" strokeWidth={1.5} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setLoopCue((v) => !v)}
+                    aria-pressed={loopCue}
+                    aria-label="Lặp lại câu thoại hiện tại"
+                    title="Lặp lại câu này"
+                    className={`nor-icon-btn ${loopCue ? 'nor-icon-btn--active' : ''}`}
+                  >
+                    <Repeat className="w-4 h-4" strokeWidth={1.5} />
+                  </button>
+                  {(activeCue || selectedCue) && (
+                    <button
+                      type="button"
+                      onClick={() => handleAnalyzeCue((activeCue || selectedCue)!)}
+                      className="btn"
+                    >
+                      <Sparkles className="w-4 h-4" strokeWidth={1.5} />
+                      AI Giải thích câu này
+                    </button>
+                  )}
+                </div>
+              </main>
+
+              {/* Right Panel: Transcript + Deep Analysis + Episodes/Playlist */}
+              <aside className="w-full lg:w-[460px] xl:w-[520px] 2xl:w-[560px] min-h-[420px] lg:min-h-0 border-t lg:border-t-0 lg:border-l border-[var(--border)] bg-[var(--bg)] flex flex-col shrink-0">
+                <div className="px-4 bg-[var(--surface)] border-b border-[var(--border)] shrink-0">
+                  <div className="tabs border-b-0" role="tablist" aria-label="Bảng học tập">
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={rightTab === 'transcript'}
+                      onClick={() => setRightTab('transcript')}
+                      className="tab"
+                    >
+                      <MessageSquareText className="w-4 h-4" strokeWidth={1.5} />
+                      Hội thoại ({cues.length})
+                    </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={rightTab === 'analysis'}
+                      onClick={() => setRightTab('analysis')}
+                      className="tab"
+                    >
+                      <BookOpen className="w-4 h-4" strokeWidth={1.5} />
+                      Phân tích
+                    </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={rightTab === 'episodes'}
+                      onClick={() => setRightTab('episodes')}
+                      className="tab"
+                    >
+                      <ListVideo className="w-4 h-4" strokeWidth={1.5} />
+                      {sourceKind === 'yt_playlist' ? 'Playlist' : 'Tập'} ({playlist.length})
+                    </button>
+                  </div>
+                </div>
+
+                {/* Subtitle Control Bar (Only in Transcript Tab) */}
+                {rightTab === 'transcript' && (
+                  <SubtitleControlBar
+                    currentUser={currentUser}
+                    activeSourceKind={activeSourceKind}
+                    activeTrackId={activeTrackId}
+                    hasRawYouTubeSub={rawYouTubeCues.length > 0}
+                    communityTracks={communityTracks}
+                    personalTracks={personalTracks}
+                    sessionTrackTitle={
+                      activeSourceKind === 'session_ai'
+                        ? sessionAiTrack?.title || null
+                        : activeSourceKind === 'session_upload'
+                        ? sessionUploadTrack?.title || null
+                        : null
+                    }
+                    aiMergingStatus={aiMergingStatus}
+                    editMode={editMode}
+                    hasUnsavedEdits={hasUnsavedEdits}
+                    onSelectYouTubeCC={() => {
+                      applyTrackCues(rawYouTubeCues);
+                      setActiveSourceKind('youtube_cc');
+                      setActiveTrackId(null);
+                      setEditMode(false);
+                      setHasUnsavedEdits(false);
+                    }}
+                    onSelectCommunityTrack={(tr) => {
+                      applyTrackCues(tr.cues);
+                      setActiveSourceKind('community');
+                      setActiveTrackId(tr.id);
+                      setEditMode(false);
+                      setHasUnsavedEdits(false);
+                    }}
+                    onSelectPersonalTrack={(tr) => {
+                      applyTrackCues(tr.cues);
+                      setActiveSourceKind('user_saved');
+                      setActiveTrackId(tr.id);
+                      setEditMode(false);
+                      setHasUnsavedEdits(false);
+                    }}
+                    onSelectSessionTrack={() => {
+                      if (sessionAiTrack) {
+                        applyTrackCues(sessionAiTrack.cues);
+                        setActiveSourceKind('session_ai');
+                        setActiveTrackId(null);
+                      } else if (sessionUploadTrack) {
+                        applyTrackCues(sessionUploadTrack.cues);
+                        setActiveSourceKind('session_upload');
+                        setActiveTrackId(null);
+                      }
+                    }}
+                    onRunAiMerge={() => void handleRunAiMerge()}
+                    onPublishCommunity={async (title) => {
+                      const sourceType =
+                        activeSourceKind === 'session_upload' ||
+                        personalTracks.find((t) => t.id === activeTrackId)?.sourceType ===
+                          'uploaded'
+                          ? 'uploaded'
+                          : 'ai_merged';
+                      const published = await publishCommunitySubtitle({
+                        videoId,
+                        title,
+                        sourceType,
+                        cues,
+                      });
+                      await refreshSavedTracks(videoId);
+                      setActiveSourceKind('community');
+                      setActiveTrackId(published.id);
+                      setHasUnsavedEdits(false);
+                      showToast(`Đã công khai "${title}" cho toàn cộng đồng.`);
+                    }}
+                    onDeleteCommunityTrack={async (id) => {
+                      await deleteCommunitySubtitle(id);
+                      await refreshSavedTracks(videoId);
+                      setCues(rawYouTubeCues);
+                      cuesRef.current = rawYouTubeCues;
+                      setActiveSourceKind('youtube_cc');
+                      setActiveTrackId(null);
+                      showToast('Đã xóa bản phụ đề cộng đồng.');
+                    }}
+                    onDeletePersonalTrack={async (id) => {
+                      await deletePersonalSubtitle(id);
+                      await refreshSavedTracks(videoId);
+                      setCues(rawYouTubeCues);
+                      cuesRef.current = rawYouTubeCues;
+                      setActiveSourceKind('youtube_cc');
+                      setActiveTrackId(null);
+                      showToast('Đã xóa bản phụ đề cá nhân.');
+                    }}
+                    onReportCommunityTrack={async (id, reason) => {
+                      await reportCommunitySubtitle(id, reason);
+                      showToast('Báo cáo của bạn đã được gửi tới Admin.');
+                    }}
+                    onToggleEditMode={() => setEditMode((v) => !v)}
+                    onSaveEdits={handleSaveInlineEdits}
+                  />
+                )}
+
+                <div
+                  ref={transcriptListRef}
+                  onWheel={() => {
+                    if (rightTab !== 'transcript') return;
+                    isUserScrollingRef.current = true;
+                    clearTimeout(userScrollTimeoutRef.current);
+                    userScrollTimeoutRef.current = setTimeout(() => {
+                      isUserScrollingRef.current = false;
+                    }, 3000);
+                  }}
+                  onTouchMove={() => {
+                    if (rightTab !== 'transcript') return;
+                    isUserScrollingRef.current = true;
+                    clearTimeout(userScrollTimeoutRef.current);
+                    userScrollTimeoutRef.current = setTimeout(() => {
+                      isUserScrollingRef.current = false;
+                    }, 3000);
+                  }}
+                  className="relative flex-1 overflow-y-auto p-3.5 space-y-2.5"
+                >
+                  {/* Tab 1: Transcript */}
+                  {rightTab === 'transcript' &&
+                    (subLoading && cues.length === 0 ? (
+                      <div className="space-y-2.5">
+                        <p className="osd mb-2" role="status">
+                          Đang tải danh sách lời thoại…
+                        </p>
+                        {Array.from({ length: 5 }).map((_, idx) => (
+                          <div
+                            key={idx}
+                            className="p-3 bg-[var(--surface)] border border-[var(--border)] space-y-2"
+                          >
+                            <div className="h-4 w-14 bg-[var(--bg)] border border-[var(--border)]" />
+                            <div className="h-4 w-11/12 bg-[var(--bg)]" />
+                            <div className="h-3 w-8/12 bg-[var(--bg)]" />
+                          </div>
+                        ))}
+                      </div>
+                    ) : cues.length === 0 ? (
+                      <div className="empty py-10">
+                        <p className="text-sm">Chưa có dòng phụ đề nào cho video này.</p>
+                      </div>
+                    ) : (
+                      cues.map((cue, cueIdx) => (
+                        <TranscriptCueCard
+                          key={cue.id}
+                          cue={cue}
+                          cueIdx={cueIdx}
+                          isActive={activeCue?.id === cue.id}
+                          editMode={editMode}
+                          canMergeBelow={cueIdx < cues.length - 1}
+                          apiKey={apiKey}
+                          geminiModel={geminiModel}
+                          onWordHoverChange={handleWordHoverChange}
+                          onJumpToCue={handleTranscriptJump}
+                          onAnalyzeCue={handleTranscriptAnalyze}
+                          onMergeBelow={handleTranscriptMergeBelow}
+                          onDeleteLine={handleTranscriptDeleteLine}
+                          onUpdateField={handleTranscriptUpdateField}
+                        />
+                      ))
+                    ))}
+
+                  {/* Tab 2: Deep Analysis */}
+                  {rightTab === 'analysis' && (
+                    <AnalysisTabPanel
+                      geminiModel={geminiModel}
+                      apiKey={apiKey}
+                      analyzing={analyzing}
+                      analysisError={analysisError}
+                      analysis={analysis}
+                      onOpenSettings={() => setShowSettings(true)}
+                      onRetry={() => {
+                        const target = selectedCue || activeCue;
+                        if (target) void analyzeCueRef.current(target);
+                      }}
+                    />
+                  )}
+
+                  {/* Tab 3: Episodes / YouTube Playlist Items */}
+                  {rightTab === 'episodes' &&
+                    (playlist.length === 0 ? (
+                      <div className="empty py-10">
+                        <p className="text-sm">Video đơn lẻ này không thuộc danh sách phát nhiều tập.</p>
+                      </div>
+                    ) : (
+                      playlist.map((item) => {
+                        const isCurrentItem =
+                          sourceKind === 'yt_playlist'
+                            ? item.videoId === videoId
+                            : currentEpNum === item.ep_number;
+
+                        return (
+                          <button
+                            type="button"
+                            key={`${item.ep_number}-${item.videoId}`}
+                            onClick={() => {
+                              if (sourceKind === 'yt_playlist' && currentPlaylistId) {
+                                setCurrentEpNum(item.ep_number);
+                                void loadYouTubeVideo(item.videoId, {
+                                  playlistId: currentPlaylistId,
+                                  titleHint: seriesTitle,
+                                  syncUrl: 'push',
+                                  preservePlaylist: true,
+                                });
+                              } else {
+                                void loadSeries(currentSlug, item.ep_number, { syncUrl: 'push' });
+                              }
+                            }}
+                            className={`w-full text-left flex items-center gap-3 p-2.5 border cursor-pointer transition-colors ${
+                              isCurrentItem
+                                ? 'bg-[var(--surface)] border-[var(--rec)]'
+                                : 'bg-[var(--bg)] border-[var(--border)] hover:border-[var(--border-strong)] hover:bg-[var(--surface)]'
+                            }`}
+                          >
+                            <img
+                              src={item.thumbnail}
+                              alt={item.title}
+                              className="w-20 h-12 object-cover shrink-0 border border-[var(--border)]"
+                            />
+                            <div className="min-w-0 flex-1">
+                              <div className="text-xs font-medium text-[var(--text)] line-clamp-2">
+                                {item.title}
+                              </div>
+                              <div className="text-[11px] text-[var(--muted)] mt-1 flex items-center gap-2">
+                                {item.duration && <span className="nor-timecode text-xs">{item.duration}</span>}
+                                <span className="truncate">
+                                  {sourceKind === 'yt_playlist'
+                                    ? item.author || 'YouTube'
+                                    : currentSlug}
+                                </span>
+                              </div>
+                            </div>
+                          </button>
+                        );
+                      })
+                    ))}
+                </div>
+              </aside>
+            </div>
+          )}
+        </div>
       </div>
 
       {/* Modals */}

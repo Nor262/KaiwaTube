@@ -5,7 +5,7 @@ import {
 } from '../services/youtube';
 
 export interface AppUrlState {
-  mode: 'home' | 'watch' | 'search' | 'favorites';
+  mode: 'home' | 'watch' | 'search' | 'favorites' | 'not_found';
   anime?: string;
   ep?: number;
   list?: string;
@@ -47,6 +47,10 @@ export function parseAppUrl(loc: Location = window.location): AppUrlState {
     return { mode: 'watch', anime, ep, list, v, t };
   }
 
+  if (path !== '/' && path !== '/watch') {
+    return { mode: 'not_found' };
+  }
+
   // Default bare / opens YouTube-like Home feed
   return { mode: 'home' };
 }
@@ -54,7 +58,7 @@ export function parseAppUrl(loc: Location = window.location): AppUrlState {
 export function buildUrlString(state: AppUrlState): string {
   const params = new URLSearchParams();
 
-  if (state.mode === 'home') {
+  if (state.mode === 'home' || state.mode === 'not_found') {
     return '/';
   }
 

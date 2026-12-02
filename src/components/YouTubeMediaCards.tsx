@@ -18,22 +18,6 @@ export function formatViewsCompact(views?: number): string {
   return `${views} lượt xem`;
 }
 
-const AVATAR_TONES = [
-  'bg-red-600/80 text-white',
-  'bg-orange-600/80 text-white',
-  'bg-emerald-600/80 text-white',
-  'bg-sky-600/80 text-white',
-  'bg-indigo-600/80 text-white',
-  'bg-amber-600/80 text-white',
-];
-
-function getAvatarTone(name?: string): string {
-  const s = name || 'Y';
-  let hash = 0;
-  for (let i = 0; i < s.length; i++) hash = (hash * 31 + s.charCodeAt(i)) | 0;
-  return AVATAR_TONES[Math.abs(hash) % AVATAR_TONES.length];
-}
-
 const handleThumbError = (e: React.SyntheticEvent<HTMLImageElement>) => {
   const img = e.currentTarget;
   if (img.dataset.fallbackApplied) return;
@@ -52,14 +36,9 @@ export const YouTubeVideoCard: React.FC<{
   onSelect: (video: YouTubeSearchVideo) => void;
   onToggleFavorite: (payload: ToggleFavoritePayload) => void;
 }> = ({ video, variant = 'grid', isFavorited, onSelect, onToggleFavorite }) => {
-  const metaParts = [
-    formatViewsCompact(video.views),
-    video.ago || '',
-  ].filter(Boolean);
-
+  const metaParts = [formatViewsCompact(video.views), video.ago || ''].filter(Boolean);
   const thumbUrl = video.thumbnail || `https://i.ytimg.com/vi/${video.videoId}/mqdefault.jpg`;
   const authorName = video.author || 'YouTube';
-  const authorLetter = authorName.trim().charAt(0).toUpperCase() || 'Y';
 
   const handleHeart = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -75,144 +54,138 @@ export const YouTubeVideoCard: React.FC<{
 
   if (variant === 'row') {
     return (
-      <div
-        onClick={() => onSelect(video)}
-        role="button"
-        tabIndex={0}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' || e.key === ' ') {
-            e.preventDefault();
-            onSelect(video);
-          }
-        }}
+      <article
         data-testid={`yt-video-card-${video.videoId}`}
-        className="group flex flex-col sm:flex-row gap-4 rounded-xl p-2 -mx-2 hover:bg-[#1f2026] transition-colors cursor-pointer"
+        className="group flex flex-col sm:flex-row gap-4 p-4 bg-[var(--surface)] border border-[var(--border)] hover:border-[var(--border-strong)] transition-colors"
       >
-        <div className="relative w-full sm:w-[320px] md:w-[360px] shrink-0 aspect-video rounded-xl bg-[#0d0e11] overflow-hidden">
+        <button
+          type="button"
+          onClick={() => onSelect(video)}
+          aria-label={`Mở video ${video.title}`}
+          className="relative w-full sm:w-[280px] md:w-[320px] shrink-0 aspect-video bg-[var(--noir)] border border-[var(--border)] overflow-hidden p-0 cursor-pointer text-left"
+        >
           <img
             src={thumbUrl}
             alt={video.title}
             onError={handleThumbError}
-            className="w-full h-full object-cover group-hover:scale-[1.02] transition-transform duration-300"
+            className="w-full h-full object-cover"
           />
           {video.duration && (
-            <span className="absolute bottom-2 right-2 px-1.5 py-0.5 rounded bg-black/85 text-[11px] font-semibold text-white">
+            <span className="nor-timecode absolute bottom-2 right-2">
               {video.duration}
             </span>
           )}
-          <div className="absolute inset-0 bg-black/0 group-hover:bg-black/20 transition-colors flex items-center justify-center">
-            <div className="opacity-0 group-hover:opacity-100 transition-opacity w-11 h-11 rounded-full bg-black/75 flex items-center justify-center text-white shadow-lg">
-              <Play className="w-5 h-5 fill-white ml-0.5" />
-            </div>
-          </div>
-        </div>
+        </button>
 
-        <div className="flex-1 min-w-0 py-0.5 flex flex-col justify-between gap-2">
-          <div className="space-y-1.5">
-            <div className="flex items-start justify-between gap-2">
-              <h3 className="text-[15px] font-medium text-[#f1f1f1] line-clamp-2 leading-snug group-hover:text-white">
-                {video.title}
-              </h3>
+        <div className="flex-1 min-w-0 flex flex-col justify-between gap-3">
+          <div className="space-y-2">
+            <div className="flex items-start justify-between gap-3">
+              <button
+                type="button"
+                onClick={() => onSelect(video)}
+                className="text-left bg-transparent border-0 p-0 cursor-pointer min-w-0 flex-1"
+              >
+                <div className="font-sans text-[1rem] font-medium text-[var(--text)] line-clamp-2 leading-[1.4] group-hover:underline">
+                  {video.title}
+                </div>
+              </button>
               <button
                 type="button"
                 onClick={handleHeart}
+                aria-label={isFavorited ? `Bỏ yêu thích ${video.title}` : `Lưu yêu thích ${video.title}`}
+                aria-pressed={isFavorited}
                 title={isFavorited ? 'Bỏ yêu thích' : 'Lưu vào Yêu thích'}
-                className={`shrink-0 p-1.5 rounded-full transition-colors ${
-                  isFavorited
-                    ? 'bg-[#e04f3e] text-white'
-                    : 'bg-[#262832] text-[#a0a5b5] hover:text-white hover:bg-[#343746]'
-                }`}
+                className={`nor-ghost-btn shrink-0 ${isFavorited ? 'nor-ghost-btn--favorited' : ''}`}
               >
-                <Heart className={`w-4 h-4 ${isFavorited ? 'fill-white' : ''}`} />
+                <Heart className="w-4 h-4" strokeWidth={1.5} fill={isFavorited ? 'currentColor' : 'none'} />
               </button>
             </div>
 
-            {metaParts.length > 0 && (
-              <div className="text-xs text-[#aaaaaa]">{metaParts.join(' • ')}</div>
-            )}
-
-            <div className="flex items-center gap-2 pt-1">
-              <div
-                className={`w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-bold shrink-0 ${getAvatarTone(
-                  authorName
-                )}`}
-              >
-                {authorLetter}
-              </div>
-              <span className="text-xs text-[#aaaaaa] truncate">{authorName}</span>
+            <div className="text-xs text-[var(--muted)] flex flex-wrap items-center gap-x-2 gap-y-1">
+              <span className="text-[var(--text)]">{authorName}</span>
+              {metaParts.map((part, idx) => (
+                <React.Fragment key={idx}>
+                  <span aria-hidden="true">·</span>
+                  <span className="tabular-nums">{part}</span>
+                </React.Fragment>
+              ))}
             </div>
           </div>
 
-          <div className="flex items-center gap-2 pt-1">
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#272727] group-hover:bg-[#e04f3e] text-[11px] font-semibold text-[#e6e6e6] group-hover:text-white transition-colors">
-              <Play className="w-3 h-3 fill-current" />
-              Xem & Học phụ đề
-            </span>
+          <div className="flex items-center gap-3 pt-1">
+            <button
+              type="button"
+              onClick={() => onSelect(video)}
+              className="btn"
+            >
+              <Play className="w-3.5 h-3.5" strokeWidth={1.5} />
+              Mở bài học
+            </button>
           </div>
         </div>
-      </div>
+      </article>
     );
   }
 
   return (
-    <div
-      onClick={() => onSelect(video)}
-      role="button"
-      tabIndex={0}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          onSelect(video);
-        }
-      }}
+    <article
       data-testid={`yt-video-card-${video.videoId}`}
-      className="group flex flex-col gap-2.5 cursor-pointer"
+      className="group flex flex-col bg-[var(--surface)] border border-[var(--border)] hover:border-[var(--border-strong)] transition-colors min-w-0"
     >
-      <div className="relative aspect-video w-full rounded-xl bg-[#18191e] overflow-hidden">
-        <img
-          src={thumbUrl}
-          alt={video.title}
-          onError={handleThumbError}
-          className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
-        />
+      <div className="relative aspect-video w-full bg-[var(--noir)] border-b border-[var(--border)] overflow-hidden">
+        <button
+          type="button"
+          onClick={() => onSelect(video)}
+          aria-label={`Mở video ${video.title}`}
+          className="block w-full h-full p-0 border-0 bg-transparent cursor-pointer"
+        >
+          <img
+            src={thumbUrl}
+            alt={video.title}
+            onError={handleThumbError}
+            className="w-full h-full object-cover"
+          />
+        </button>
         {video.duration && (
-          <span className="absolute bottom-2 right-2 px-1.5 py-0.5 rounded bg-black/85 text-[11px] font-semibold text-white">
+          <span className="nor-timecode absolute bottom-2 right-2 pointer-events-none">
             {video.duration}
           </span>
         )}
-        <button
-          type="button"
-          onClick={handleHeart}
-          title={isFavorited ? 'Bỏ yêu thích' : 'Lưu vào Yêu thích'}
-          className={`absolute top-2 right-2 p-1.5 rounded-full transition-all ${
-            isFavorited
-              ? 'bg-[#e04f3e] text-white opacity-100'
-              : 'bg-black/70 text-white/80 opacity-0 group-hover:opacity-100 hover:bg-[#e04f3e] hover:text-white'
-          }`}
-        >
-          <Heart className={`w-3.5 h-3.5 ${isFavorited ? 'fill-white' : ''}`} />
-        </button>
       </div>
 
-      <div className="flex gap-3 items-start px-0.5">
-        <div
-          className={`w-9 h-9 rounded-full flex items-center justify-center text-xs font-bold shrink-0 mt-0.5 ${getAvatarTone(
-            authorName
-          )}`}
+      <div className="flex-1 flex flex-col justify-between gap-3 p-3.5 min-w-0">
+        <button
+          type="button"
+          onClick={() => onSelect(video)}
+          className="text-left bg-transparent border-0 p-0 cursor-pointer min-w-0"
         >
-          {authorLetter}
-        </div>
-        <div className="flex-1 min-w-0">
-          <h3 className="text-[14px] font-medium text-[#f1f1f1] line-clamp-2 leading-[1.35] group-hover:text-white">
+          <div className="font-sans text-[0.9375rem] font-medium text-[var(--text)] line-clamp-2 leading-[1.42] group-hover:underline">
             {video.title}
-          </h3>
-          <div className="text-[12px] text-[#aaaaaa] mt-1 truncate">{authorName}</div>
-          {metaParts.length > 0 && (
-            <div className="text-[12px] text-[#aaaaaa] truncate">{metaParts.join(' • ')}</div>
-          )}
+          </div>
+        </button>
+
+        <div className="flex items-end justify-between gap-2 pt-2 border-t border-[var(--border)]">
+          <div className="min-w-0 flex-1 space-y-0.5 text-xs text-[var(--muted)]">
+            <div className="truncate">{authorName}</div>
+            {metaParts.length > 0 && (
+              <div className="truncate text-[11px] tabular-nums">{metaParts.join(' · ')}</div>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={handleHeart}
+            aria-label={isFavorited ? `Bỏ yêu thích ${video.title}` : `Lưu yêu thích ${video.title}`}
+            aria-pressed={isFavorited}
+            title={isFavorited ? 'Bỏ yêu thích' : 'Lưu vào Yêu thích'}
+            className={`nor-ghost-btn min-w-[40px] min-h-[40px] -mr-1.5 -mb-1 shrink-0 ${
+              isFavorited ? 'nor-ghost-btn--favorited' : ''
+            }`}
+          >
+            <Heart className="w-4 h-4" strokeWidth={1.5} fill={isFavorited ? 'currentColor' : 'none'} />
+          </button>
         </div>
       </div>
-    </div>
+    </article>
   );
 };
 
@@ -232,7 +205,7 @@ export const YouTubePlaylistCard: React.FC<{
       itemType: 'playlist',
       itemId: playlist.listId,
       title: playlist.title,
-      subtitle: `${playlist.videoCount || '?'} video • ${authorName}`,
+      subtitle: `${playlist.videoCount || '?'} video · ${authorName}`,
       thumbnail: thumbUrl,
       meta: { videoCount: playlist.videoCount, author: playlist.author },
     });
@@ -240,136 +213,142 @@ export const YouTubePlaylistCard: React.FC<{
 
   if (variant === 'row') {
     return (
-      <div
-        onClick={() => onSelect(playlist)}
-        role="button"
-        tabIndex={0}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' || e.key === ' ') {
-            e.preventDefault();
-            onSelect(playlist);
-          }
-        }}
+      <article
         data-testid={`yt-playlist-card-${playlist.listId}`}
-        className="group flex flex-col sm:flex-row gap-4 rounded-xl p-2 -mx-2 hover:bg-[#1f2026] transition-colors cursor-pointer"
+        className="group flex flex-col sm:flex-row gap-4 p-4 bg-[var(--surface)] border border-[var(--border)] hover:border-[var(--border-strong)] transition-colors"
       >
-        <div className="relative w-full sm:w-[320px] md:w-[360px] shrink-0 pt-2">
-          <div className="absolute top-0 inset-x-3 h-3 rounded-t-xl bg-[#343642] border-t border-white/10" />
-          <div className="absolute top-1 inset-x-1.5 h-3 rounded-t-xl bg-[#272932] border-t border-white/10" />
-          <div className="relative aspect-video rounded-xl bg-[#0d0e11] overflow-hidden">
-            {thumbUrl ? (
-              <img
-                src={thumbUrl}
-                alt={playlist.title}
-                onError={handleThumbError}
-                className="w-full h-full object-cover group-hover:scale-[1.02] transition-transform duration-300"
-              />
-            ) : (
-              <div className="w-full h-full flex items-center justify-center text-[#555b6e]">
-                <ListVideo className="w-10 h-10" />
-              </div>
-            )}
-            <div className="absolute inset-y-0 right-0 w-24 bg-black/80 backdrop-blur-[2px] flex flex-col items-center justify-center text-white gap-1">
-              <span className="text-sm font-bold">{playlist.videoCount || '∞'}</span>
-              <ListVideo className="w-5 h-5" />
-              <span className="text-[10px] text-white/80">Danh sách phát</span>
-            </div>
-          </div>
-        </div>
-
-        <div className="flex-1 min-w-0 py-1 flex flex-col justify-between gap-2">
-          <div className="space-y-1.5">
-            <div className="flex items-start justify-between gap-2">
-              <h3 className="text-[15px] font-semibold text-[#f1f1f1] line-clamp-2 leading-snug group-hover:text-white">
-                {playlist.title}
-              </h3>
-              <button
-                type="button"
-                onClick={handleHeart}
-                title={isFavorited ? 'Bỏ lưu' : 'Lưu Playlist'}
-                className={`shrink-0 p-1.5 rounded-full transition-colors ${
-                  isFavorited
-                    ? 'bg-[#e04f3e] text-white'
-                    : 'bg-[#262832] text-[#a0a5b5] hover:text-white hover:bg-[#343746]'
-                }`}
-              >
-                <Heart className={`w-4 h-4 ${isFavorited ? 'fill-white' : ''}`} />
-              </button>
-            </div>
-
-            <div className="text-xs text-[#aaaaaa]">{authorName}</div>
-            <div className="text-xs text-[#aaaaaa]">
-              Xem toàn bộ danh sách phát ({playlist.videoCount || 'Nhiều'} video)
-            </div>
-          </div>
-
-          <div className="pt-1">
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#e04f3e]/15 text-[#ff8678] group-hover:bg-[#e04f3e] group-hover:text-white text-[11px] font-semibold transition-colors">
-              <Play className="w-3 h-3 fill-current" />
-              Mở toàn bộ Playlist
-            </span>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  return (
-    <div
-      onClick={() => onSelect(playlist)}
-      role="button"
-      tabIndex={0}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          onSelect(playlist);
-        }
-      }}
-      data-testid={`yt-playlist-card-${playlist.listId}`}
-      className="group flex flex-col gap-2 cursor-pointer"
-    >
-      <div className="relative pt-2">
-        <div className="absolute top-0 inset-x-3 h-3 rounded-t-xl bg-[#343642] border-t border-white/10" />
-        <div className="absolute top-1 inset-x-1.5 h-3 rounded-t-xl bg-[#272932] border-t border-white/10" />
-        <div className="relative aspect-video rounded-xl bg-[#18191e] overflow-hidden">
+        <button
+          type="button"
+          onClick={() => onSelect(playlist)}
+          aria-label={`Mở playlist ${playlist.title}`}
+          className="relative w-full sm:w-[280px] md:w-[320px] shrink-0 aspect-video bg-[var(--noir)] border border-[var(--border)] overflow-hidden p-0 cursor-pointer text-left"
+        >
           {thumbUrl ? (
             <img
               src={thumbUrl}
               alt={playlist.title}
               onError={handleThumbError}
-              className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
+              className="w-full h-full object-cover"
             />
           ) : (
-            <div className="w-full h-full flex items-center justify-center text-[#555b6e]">
-              <ListVideo className="w-10 h-10" />
+            <div className="w-full h-full flex items-center justify-center text-[var(--bac)]">
+              <ListVideo className="w-8 h-8" strokeWidth={1.5} />
             </div>
           )}
-          <div className="absolute inset-y-0 right-0 w-20 bg-black/80 backdrop-blur-[2px] flex flex-col items-center justify-center text-white gap-1">
-            <ListVideo className="w-4 h-4 text-white" />
-            <span className="text-[11px] font-bold">{playlist.videoCount || ''} video</span>
+          <div className="absolute inset-y-0 right-0 w-24 bg-[var(--noir)]/90 border-l border-[var(--nga)]/20 flex flex-col items-center justify-center text-[var(--nga)] gap-1">
+            <span className="osd text-[var(--nga)]">{playlist.videoCount || '∞'}</span>
+            <ListVideo className="w-4 h-4" strokeWidth={1.5} />
+            <span className="osd text-[0.875rem] text-[var(--bac)]">PLAYLIST</span>
           </div>
-          <button
-            type="button"
-            onClick={handleHeart}
-            title={isFavorited ? 'Bỏ lưu' : 'Lưu Playlist'}
-            className={`absolute top-2 left-2 p-1.5 rounded-full transition-all ${
-              isFavorited
-                ? 'bg-[#e04f3e] text-white opacity-100'
-                : 'bg-black/70 text-white/80 opacity-0 group-hover:opacity-100 hover:bg-[#e04f3e] hover:text-white'
-            }`}
-          >
-            <Heart className={`w-3.5 h-3.5 ${isFavorited ? 'fill-white' : ''}`} />
-          </button>
+        </button>
+
+        <div className="flex-1 min-w-0 flex flex-col justify-between gap-3">
+          <div className="space-y-2">
+            <div className="flex items-start justify-between gap-3">
+              <button
+                type="button"
+                onClick={() => onSelect(playlist)}
+                className="text-left bg-transparent border-0 p-0 cursor-pointer min-w-0 flex-1"
+              >
+                <span className="osd block text-sm mb-1">DANH SÁCH PHÁT</span>
+                <div className="font-sans text-[1rem] font-medium text-[var(--text)] line-clamp-2 leading-[1.4] group-hover:underline">
+                  {playlist.title}
+                </div>
+              </button>
+              <button
+                type="button"
+                onClick={handleHeart}
+                aria-label={isFavorited ? `Bỏ lưu playlist ${playlist.title}` : `Lưu playlist ${playlist.title}`}
+                aria-pressed={isFavorited}
+                title={isFavorited ? 'Bỏ lưu' : 'Lưu Playlist'}
+                className={`nor-ghost-btn shrink-0 ${isFavorited ? 'nor-ghost-btn--favorited' : ''}`}
+              >
+                <Heart className="w-4 h-4" strokeWidth={1.5} fill={isFavorited ? 'currentColor' : 'none'} />
+              </button>
+            </div>
+
+            <div className="text-xs text-[var(--muted)]">
+              {authorName} · {playlist.videoCount || 'Nhiều'} video
+            </div>
+          </div>
+
+          <div className="pt-1">
+            <button
+              type="button"
+              onClick={() => onSelect(playlist)}
+              className="btn"
+            >
+              <Play className="w-3.5 h-3.5" strokeWidth={1.5} />
+              Mở toàn bộ playlist
+            </button>
+          </div>
+        </div>
+      </article>
+    );
+  }
+
+  return (
+    <article
+      data-testid={`yt-playlist-card-${playlist.listId}`}
+      className="group flex flex-col bg-[var(--surface)] border border-[var(--border)] hover:border-[var(--border-strong)] transition-colors min-w-0"
+    >
+      <div className="relative aspect-video w-full bg-[var(--noir)] border-b border-[var(--border)] overflow-hidden">
+        <button
+          type="button"
+          onClick={() => onSelect(playlist)}
+          aria-label={`Mở playlist ${playlist.title}`}
+          className="block w-full h-full p-0 border-0 bg-transparent cursor-pointer"
+        >
+          {thumbUrl ? (
+            <img
+              src={thumbUrl}
+              alt={playlist.title}
+              onError={handleThumbError}
+              className="w-full h-full object-cover"
+            />
+          ) : (
+            <div className="w-full h-full flex items-center justify-center text-[var(--bac)]">
+              <ListVideo className="w-8 h-8" strokeWidth={1.5} />
+            </div>
+          )}
+        </button>
+
+        <div className="absolute inset-y-0 right-0 w-20 bg-[var(--noir)]/90 border-l border-[var(--nga)]/20 flex flex-col items-center justify-center text-[var(--nga)] gap-1 pointer-events-none">
+          <ListVideo className="w-4 h-4" strokeWidth={1.5} />
+          <span className="osd text-[0.95rem] text-[var(--nga)]">
+            {playlist.videoCount || '∞'} VID
+          </span>
         </div>
       </div>
 
-      <div className="px-0.5">
-        <h3 className="text-[14px] font-medium text-[#f1f1f1] line-clamp-2 leading-[1.35] group-hover:text-white">
-          {playlist.title}
-        </h3>
-        <div className="text-[12px] text-[#aaaaaa] mt-1 truncate">{authorName}</div>
-        <div className="text-[12px] text-[#aaaaaa]">Xem danh sách phát đầy đủ</div>
+      <div className="flex-1 flex flex-col justify-between gap-3 p-3.5 min-w-0">
+        <button
+          type="button"
+          onClick={() => onSelect(playlist)}
+          className="text-left bg-transparent border-0 p-0 cursor-pointer min-w-0"
+        >
+          <span className="osd block text-sm mb-1">PLAYLIST</span>
+          <div className="font-sans text-[0.9375rem] font-medium text-[var(--text)] line-clamp-2 leading-[1.42] group-hover:underline">
+            {playlist.title}
+          </div>
+        </button>
+
+        <div className="flex items-center justify-between gap-2 pt-2 border-t border-[var(--border)]">
+          <div className="text-xs text-[var(--muted)] truncate flex-1">{authorName}</div>
+          <button
+            type="button"
+            onClick={handleHeart}
+            aria-label={isFavorited ? `Bỏ lưu playlist ${playlist.title}` : `Lưu playlist ${playlist.title}`}
+            aria-pressed={isFavorited}
+            title={isFavorited ? 'Bỏ lưu' : 'Lưu Playlist'}
+            className={`nor-ghost-btn min-w-[40px] min-h-[40px] -mr-1.5 -my-1 shrink-0 ${
+              isFavorited ? 'nor-ghost-btn--favorited' : ''
+            }`}
+          >
+            <Heart className="w-4 h-4" strokeWidth={1.5} fill={isFavorited ? 'currentColor' : 'none'} />
+          </button>
+        </div>
       </div>
-    </div>
+    </article>
   );
 };
