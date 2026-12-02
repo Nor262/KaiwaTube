@@ -1,0 +1,116 @@
+name: Build, Push GHCR & Open GitOps PR
+
+on:
+  push:
+    branches:
+      - main
+
+env:
+  REGISTRY: ghcr.io
+  APP_NAME: kaiwatube
+  KUSTOMIZE_DIR: apps/kaiwatube
+  GITOPS_REPO: hostbynor/nor_server
+
+jobs:
+  build-and-push:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      image_name: ${{ steps.meta.outputs.image_name }}
+      image_tag: ${{ steps.meta.outputs.image_tag }}
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Compute image metadata
+        id: meta
+        run: |
+          REPO_LOWER="$(echo "${GITHUB_REPOSITORY}" | tr '[:upper:]' '[:lower:]')"
+          SHORT_SHA="${GITHUB_SHA::7}"
+          echo "image_name=${REGISTRY}/${REPO_LOWER}" >> "$GITHUB_OUTPUT"
+          echo "image_tag=sha-${SHORT_SHA}" >> "$GITHUB_OUTPUT"
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build and push Docker image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: |
+            ${{ steps.meta.outputs.image_name }}:${{ steps.meta.outputs.image_tag }}
+            ${{ steps.meta.outputs.image_name }}:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  open-gitops-pr:
+    needs: build-and-push
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check GitOps credentials
+        id: check
+        env:
+          APP_ID: ${{ secrets.GITOPS_APP_ID }}
+          APP_KEY: ${{ secrets.GITOPS_APP_PRIVATE_KEY }}
+        run: |
+          if [ -n "$APP_ID" ] && [ -n "$APP_KEY" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::GITOPS_APP_ID or GITOPS_APP_PRIVATE_KEY is not set yet."
+          fi
+
+      - name: Generate GitHub App token
+        if: steps.check.outputs.enabled == 'true'
+        id: app-token
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ secrets.GITOPS_APP_ID }}
+          private-key: ${{ secrets.GITOPS_APP_PRIVATE_KEY }}
+          owner: hostbynor
+          repositories: nor_server
+
+      - name: Checkout GitOps repo
+        if: steps.check.outputs.enabled == 'true'
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.GITOPS_REPO }}
+          token: ${{ steps.app-token.outputs.token }}
+          ref: main
+
+      - name: Update Kustomize image tag
+        if: steps.check.outputs.enabled == 'true'
+        working-directory: ${{ env.KUSTOMIZE_DIR }}
+        env:
+          IMAGE_NAME: ${{ needs.build-and-push.outputs.image_name }}
+          IMAGE_TAG: ${{ needs.build-and-push.outputs.image_tag }}
+        run: |
+          kustomize edit set image "${IMAGE_NAME}=${IMAGE_NAME}:${IMAGE_TAG}"
+
+      - name: Create Pull Request in nor_server
+        if: steps.check.outputs.enabled == 'true'
+        uses: peter-evans/create-pull-request@v7
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+          branch: deploy/${{ env.APP_NAME }}-${{ needs.build-and-push.outputs.image_tag }}
+          delete-branch: true
+          commit-message: "chore(${{ env.APP_NAME }}): bump image to ${{ needs.build-and-push.outputs.image_tag }}"
+          title: "chore(${{ env.APP_NAME }}): deploy ${{ needs.build-and-push.outputs.image_tag }}"
+          body: |
+            Automated image tag update triggered by `${{ github.repository }}@${{ github.sha }}`.
+
+            - **Image:** `${{ needs.build-and-push.outputs.image_name }}:${{ needs.build-and-push.outputs.image_tag }}`
+            - **Workflow Run:** ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+            Merge this PR to let ArgoCD sync the new release to K3s.
