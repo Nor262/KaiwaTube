@@ -135,14 +135,16 @@ function formatPlaybackClock(secFloat: number): string {
 }
 
 export function App() {
-  // Theme (Nor default: Light for Level C workspace, toggleable to Dark)
+  // Theme: follows OS prefers-color-scheme by default, local toggle overrides in localStorage
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
     try {
       const saved = localStorage.getItem(THEME_STORAGE_KEY);
-      return saved === 'dark' ? 'dark' : 'light';
-    } catch {
-      return 'light';
+      if (saved === 'dark' || saved === 'light') return saved;
+    } catch {}
+    if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-color-scheme: dark)').matches) {
+      return 'dark';
     }
+    return 'light';
   });
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
@@ -197,6 +199,7 @@ export function App() {
   );
 
   // Auth, Favorites & Modals
+  const [authStatus, setAuthStatus] = useState<'checking' | 'authenticated' | 'unauthenticated'>('checking');
   const [currentUser, setCurrentUser] = useState<User | null>(null);
   const [favorites, setFavorites] = useState<FavoriteItem[]>([]);
   const [showAuthModal, setShowAuthModal] = useState(false);
@@ -260,10 +263,21 @@ export function App() {
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
-    try {
-      localStorage.setItem(THEME_STORAGE_KEY, theme);
-    } catch {}
   }, [theme]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const onChange = (e: MediaQueryListEvent) => {
+      try {
+        const saved = localStorage.getItem(THEME_STORAGE_KEY);
+        if (saved === 'dark' || saved === 'light') return;
+      } catch {}
+      setTheme(e.matches ? 'dark' : 'light');
+    };
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
 
   useLayoutEffect(() => {
     if (appMode === 'watch' && timeDisplayRef.current) {
@@ -353,15 +367,51 @@ export function App() {
 
   // Load user & favorites on startup
   useEffect(() => {
+    let active = true;
     void (async () => {
       const user = await fetchCurrentUser();
+      if (!active) return;
       setCurrentUser(user);
+      setAuthStatus(user ? 'authenticated' : 'unauthenticated');
       if (user) {
         const favs = await fetchFavorites().catch(() => []);
-        setFavorites(favs);
+        if (active) setFavorites(favs);
       }
     })();
+    return () => {
+      active = false;
+    };
   }, []);
+
+  // Re-verify session on tab focus/visibility (picks up Back-Channel Logout without shared cookies)
+  useEffect(() => {
+    if (authStatus !== 'authenticated') return;
+    let lastCheckedAt = 0;
+    const recheck = () => {
+      if (document.visibilityState === 'hidden') return;
+      const now = Date.now();
+      if (now - lastCheckedAt < 5000) return;
+      lastCheckedAt = now;
+      void fetchCurrentUser().then((user) => {
+        if (!user) {
+          setAuthToken('');
+          setCurrentUser(null);
+          setAuthStatus('unauthenticated');
+          setFavorites([]);
+          setPersonalTracks([]);
+        }
+      });
+    };
+    const onVis = () => {
+      if (document.visibilityState === 'visible') recheck();
+    };
+    document.addEventListener('visibilitychange', onVis);
+    window.addEventListener('focus', recheck);
+    return () => {
+      document.removeEventListener('visibilitychange', onVis);
+      window.removeEventListener('focus', recheck);
+    };
+  }, [authStatus]);
 
   useEffect(() => {
     if (videoId) {
@@ -1589,7 +1639,11 @@ export function App() {
           {!collapsed && (
             <div className="text-left min-w-0">
               <div className="truncate">
-                {currentUser ? currentUser.displayName : 'Đăng nhập / Đăng ký'}
+                {authStatus === 'checking'
+                  ? '...'
+                  : currentUser
+                  ? currentUser.displayName
+                  : 'Đăng nhập / Đăng ký'}
               </div>
               {currentUser && (
                 <div className="text-xs text-[var(--muted)] truncate">
@@ -1727,7 +1781,15 @@ export function App() {
 
           <button
             type="button"
-            onClick={() => setTheme((prev) => (prev === 'light' ? 'dark' : 'light'))}
+            onClick={() =>
+              setTheme((prev) => {
+                const next = prev === 'light' ? 'dark' : 'light';
+                try {
+                  localStorage.setItem(THEME_STORAGE_KEY, next);
+                } catch {}
+                return next;
+              })
+            }
             aria-label={theme === 'light' ? 'Chuyển sang giao diện tối' : 'Chuyển sang giao diện sáng'}
             title={theme === 'light' ? 'Chuyển sang giao diện tối' : 'Chuyển sang giao diện sáng'}
             data-testid="theme-toggle-btn"
@@ -1755,7 +1817,11 @@ export function App() {
           >
             <UserCheck className="w-4 h-4" strokeWidth={1.5} />
             <span className="hidden sm:inline truncate max-w-[120px]">
-              {currentUser ? currentUser.displayName : 'Đăng nhập'}
+              {authStatus === 'checking'
+                ? '...'
+                : currentUser
+                ? currentUser.displayName
+                : 'Đăng nhập'}
             </span>
           </button>
         </div>
@@ -2391,12 +2457,14 @@ export function App() {
         currentUser={currentUser}
         onAuthSuccess={(user) => {
           setCurrentUser(user);
+          setAuthStatus('authenticated');
           void fetchFavorites().then(setFavorites).catch(() => {});
           showToast(`Chào mừng ${user.displayName}!`);
         }}
         onLogout={() => {
           setAuthToken('');
           setCurrentUser(null);
+          setAuthStatus('unauthenticated');
           setFavorites([]);
           setPersonalTracks([]);
           showToast('Đã đăng xuất.');

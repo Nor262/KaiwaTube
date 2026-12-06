@@ -92,6 +92,61 @@ export async function readJsonBody<T = Record<string, any>>(
   });
 }
 
+export async function readTextBody(
+  req: IncomingMessage,
+  maxBytes = 16 * 1024
+): Promise<string> {
+  const preParsed = (req as IncomingMessage & { body?: unknown }).body;
+  if (typeof preParsed === 'string') {
+    if (Buffer.byteLength(preParsed, 'utf8') > maxBytes) {
+      throw new HttpError(413, 'Dữ liệu gửi lên vượt quá giới hạn cho phép.');
+    }
+    return preParsed;
+  }
+  if (Buffer.isBuffer(preParsed)) {
+    if (preParsed.length > maxBytes) {
+      throw new HttpError(413, 'Dữ liệu gửi lên vượt quá giới hạn cho phép.');
+    }
+    return preParsed.toString('utf8');
+  }
+  if (preParsed && typeof preParsed === 'object') {
+    return new URLSearchParams(preParsed as Record<string, string>).toString();
+  }
+
+  return new Promise((resolve, reject) => {
+    const chunks: Buffer[] = [];
+    let size = 0;
+    let settled = false;
+
+    const fail = (err: Error) => {
+      if (settled) return;
+      settled = true;
+      reject(err);
+    };
+
+    req.on('data', (chunk: Buffer) => {
+      if (settled) return;
+      size += chunk.length;
+      if (size > maxBytes) {
+        req.pause();
+        fail(new HttpError(413, 'Dữ liệu gửi lên vượt quá giới hạn cho phép.'));
+        return;
+      }
+      chunks.push(chunk);
+    });
+
+    req.on('end', () => {
+      if (settled) return;
+      settled = true;
+      resolve(Buffer.concat(chunks).toString('utf8'));
+    });
+
+    req.on('error', () => {
+      fail(new HttpError(400, 'Không thể đọc dữ liệu yêu cầu.'));
+    });
+  });
+}
+
 export function getRequestUrl(req: IncomingMessage): URL {
   return new URL(req.url || '/', 'http://localhost');
 }

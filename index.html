@@ -1,10 +1,12 @@
 <!doctype html>
-<html lang="vi" data-theme="light">
+<html lang="vi">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>KaiwaTube · Nor</title>
-    <script src="https://hostbynor.id.vn/nor-audio.js?v=20261202" data-auto-hud="true" defer></script>
+    <script>
+      (function(){try{var s=localStorage.getItem('nor_theme');var t=s==='dark'||s==='light'?s:(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+    </script>
     <meta
       name="description"
       content="KaiwaTube – Học tiếng Nhật qua video YouTube & Anime với phụ đề song ngữ, phân tích Kanji/bộ thủ và AI Gemini"

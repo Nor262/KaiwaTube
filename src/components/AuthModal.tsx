@@ -32,11 +32,13 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [showAdminInput, setShowAdminInput] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [authMode, setAuthMode] = useState<'oidc' | 'local'>('local');
+  const [authMode, setAuthMode] = useState<'loading' | 'oidc' | 'local'>('loading');
 
   useEffect(() => {
     if (!isOpen) return;
     let active = true;
+    setError(null);
+    setAuthMode('loading');
     void fetchAuthConfig().then((cfg) => {
       if (active) setAuthMode(cfg.mode);
     });
@@ -47,19 +49,51 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
   useEffect(() => {
     if (!isOpen || authMode !== 'oidc') return;
-    const onMessage = async (event: MessageEvent) => {
-      if (event.origin !== window.location.origin) return;
-      if (event.data?.type !== 'hostbynor-sso-success') return;
+    let active = true;
+
+    const handleSsoPayload = async (data: any) => {
+      if (!active || !data || typeof data !== 'object') return;
+      if (data.type === 'hostbynor-sso-error') {
+        setLoading(false);
+        setError(String(data.error || 'Đăng nhập SSO thất bại.'));
+        return;
+      }
+      if (data.type !== 'hostbynor-sso-success') return;
       setLoading(true);
       const user = await fetchCurrentUser();
+      if (!active) return;
       setLoading(false);
       if (user) {
         onAuthSuccess(user);
         onClose();
+      } else {
+        setError('Không thể tải phiên đăng nhập. Vui lòng thử lại.');
       }
     };
+
+    const onMessage = (event: MessageEvent) => {
+      if (event.origin !== window.location.origin) return;
+      void handleSsoPayload(event.data);
+    };
     window.addEventListener('message', onMessage);
-    return () => window.removeEventListener('message', onMessage);
+
+    let bc: BroadcastChannel | null = null;
+    try {
+      if (typeof BroadcastChannel !== 'undefined') {
+        bc = new BroadcastChannel('hostbynor-sso');
+        bc.onmessage = (event: MessageEvent) => {
+          void handleSsoPayload(event.data);
+        };
+      }
+    } catch {
+      bc = null;
+    }
+
+    return () => {
+      active = false;
+      window.removeEventListener('message', onMessage);
+      bc?.close();
+    };
   }, [isOpen, authMode, onAuthSuccess, onClose]);
 
   const handleOidcPopupLogin = () => {
@@ -243,15 +277,20 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 </button>
               </div>
             </div>
+          ) : authMode === 'loading' ? (
+            <div className="flex items-center justify-center gap-2 py-8 text-sm text-[var(--muted)]">
+              <Loader2 className="w-4 h-4 animate-spin" />
+              <span>Đang kiểm tra cấu hình đăng nhập...</span>
+            </div>
           ) : authMode === 'oidc' ? (
             <div className="space-y-4 py-2 text-center">
-              <p className="text-sm text-gray-300">
+              <p className="text-sm text-[var(--muted)]">
                 Đăng nhập hoặc tạo tài khoản một lần cho toàn bộ hệ sinh thái{' '}
-                <span className="font-semibold text-white">hostbynor.id.vn</span>.
+                <span className="font-semibold text-[var(--text)]">hostbynor.id.vn</span>.
               </p>
               {error && (
-                <div className="flex items-start gap-2 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-200 text-left">
-                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                <div className="notice notice--danger flex items-start gap-2 text-left" role="alert">
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" strokeWidth={1.5} />
                   <span>{error}</span>
                 </div>
               )}

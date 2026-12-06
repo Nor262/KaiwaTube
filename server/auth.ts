@@ -7,14 +7,21 @@ import {
   type DbUser,
   type UserRole,
 } from './db.js';
+import { getEnvVar } from './env.js';
 import {
   buildAuthorizationRedirect,
   buildEndSessionUrl,
   handleOidcCallback,
+  isClusterInternalRequest,
+  isHttpsRequest,
   isOidcEnabled,
+  isSameOriginPost,
   parseCookies,
+  peekTxPopupFlag,
+  renderPopupCallbackHtml,
+  verifyBackchannelLogoutToken,
 } from './oidc.js';
-import { getRequestUrl, readJsonBody, sendJson } from './httpUtils.js';
+import { getRequestUrl, readJsonBody, readTextBody, sendJson } from './httpUtils.js';
 import {
   SlidingWindowRateLimiter,
   enforceRateLimit,
@@ -77,11 +84,16 @@ function fromBase64Url(input: string): string {
   return Buffer.from(b64, 'base64').toString('utf8');
 }
 
-async function signToken(userId: number): Promise<string> {
+const SESSION_TTL_SECONDS = 60 * 60 * 24; // 24 hours (aligned with id_token TTL)
+
+async function signToken(
+  userId: number,
+  oidcMeta?: { sid?: string; oidcSub?: string }
+): Promise<string> {
   const secret = await getJwtSecret();
   const nowSec = Math.floor(Date.now() / 1000);
   const header = toBase64Url(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));
-  const exp = nowSec + 60 * 60 * 24 * 14; // 14 days
+  const exp = nowSec + SESSION_TTL_SECONDS;
   const payload = toBase64Url(
     JSON.stringify({
       sub: userId,
@@ -89,6 +101,8 @@ async function signToken(userId: number): Promise<string> {
       aud: JWT_AUDIENCE,
       iat: nowSec,
       exp,
+      ...(oidcMeta?.sid ? { sid: oidcMeta.sid } : {}),
+      ...(oidcMeta?.oidcSub ? { oidcSub: oidcMeta.oidcSub } : {}),
     })
   );
   const data = `${header}.${payload}`;
@@ -96,7 +110,9 @@ async function signToken(userId: number): Promise<string> {
   return `${data}.${toBase64Url(sig)}`;
 }
 
-async function verifyToken(token: string): Promise<{ userId: number } | null> {
+async function verifyToken(
+  token: string
+): Promise<{ userId: number; sid?: string; oidcSub?: string; iat: number } | null> {
   try {
     if (!token || token.length > 2048) return null;
     const parts = token.split('.');
@@ -144,7 +160,12 @@ async function verifyToken(token: string): Promise<{ userId: number } | null> {
     if (typeof decoded.iat === 'number' && decoded.iat > nowSec + 60) {
       return null;
     }
-    return { userId: decoded.sub };
+    return {
+      userId: decoded.sub,
+      sid: typeof decoded.sid === 'string' ? decoded.sid : undefined,
+      oidcSub: typeof decoded.oidcSub === 'string' ? decoded.oidcSub : undefined,
+      iat: typeof decoded.iat === 'number' ? decoded.iat : 0,
+    };
   } catch {
     return null;
   }
@@ -163,7 +184,7 @@ export function sanitizeUser(row: DbUser): AuthUser {
 export async function getAuthUser(req: IncomingMessage): Promise<AuthUser | null> {
   const cookies = parseCookies(req);
   let token = cookies.kt_session || '';
-  if (!token) {
+  if (!token && !isOidcEnabled()) {
     const authHeader = req.headers.authorization || '';
     const match = authHeader.match(/^Bearer\s+(.+)$/i);
     if (match) token = match[1].trim();
@@ -173,6 +194,25 @@ export async function getAuthUser(req: IncomingMessage): Promise<AuthUser | null
   if (!decoded) return null;
 
   const db = await getDb();
+  if (decoded.sid || decoded.oidcSub) {
+    const revokedTable = db.table('revoked_oidc_sessions');
+    const nowSec = Math.floor(Date.now() / 1000);
+    if (decoded.sid) {
+      const revokedBySid = await db.queryOne<{ id: number }>(
+        `SELECT id FROM ${revokedTable} WHERE sid = ? AND expires_at > ? LIMIT 1`,
+        [decoded.sid, nowSec]
+      );
+      if (revokedBySid) return null;
+    }
+    if (decoded.oidcSub) {
+      const revokedBySub = await db.queryOne<{ id: number }>(
+        `SELECT id FROM ${revokedTable} WHERE sub = ? AND sid IS NULL AND revoked_at >= ? AND expires_at > ? LIMIT 1`,
+        [decoded.oidcSub, decoded.iat, nowSec]
+      );
+      if (revokedBySub) return null;
+    }
+  }
+
   const row = await db.queryOne<DbUser>(
     `SELECT id, username, display_name, role, created_at FROM ${db.table('users')} WHERE id = ?`,
     [decoded.userId]
@@ -207,6 +247,8 @@ export async function handleAuthRoutes(
     return true;
   }
 
+  const secureFlag = isHttpsRequest(req) ? '; Secure' : '';
+
   if (pathname === '/api/auth/oidc/login' && method === 'GET') {
     if (!isOidcEnabled()) {
       sendJson(res, 404, { error: 'OIDC chưa được cấu hình.' });
@@ -219,7 +261,7 @@ export async function handleAuthRoutes(
     const { url, txCookie } = await buildAuthorizationRedirect(secret, returnTo, popup);
     res.setHeader(
       'Set-Cookie',
-      `kt_oidc_tx=${encodeURIComponent(txCookie)}; Path=/; HttpOnly; SameSite=Lax; Secure; Max-Age=600`
+      `kt_oidc_tx=${encodeURIComponent(txCookie)}; Path=/; HttpOnly; SameSite=Lax${secureFlag}; Max-Age=600`
     );
     res.writeHead(302, { Location: url });
     res.end();
@@ -232,10 +274,33 @@ export async function handleAuthRoutes(
       return true;
     }
     const reqUrl = getRequestUrl(req);
+    const oidcError = reqUrl.searchParams.get('error') || '';
+    const oidcErrorDesc = reqUrl.searchParams.get('error_description') || '';
     const code = reqUrl.searchParams.get('code') || '';
     const state = reqUrl.searchParams.get('state') || '';
     const cookies = parseCookies(req);
     const secret = await getJwtSecret();
+    const isPopupHint = peekTxPopupFlag(secret, cookies.kt_oidc_tx || '');
+
+    if (oidcError) {
+      res.setHeader(
+        'Set-Cookie',
+        `kt_oidc_tx=; Path=/; HttpOnly; SameSite=Lax${secureFlag}; Max-Age=0`
+      );
+      const errMsg = oidcErrorDesc || `Đăng nhập SSO bị hủy (${oidcError}).`;
+      if (isPopupHint) {
+        res.writeHead(200, {
+          'Content-Type': 'text/html; charset=utf-8',
+          'Cache-Control': 'no-store',
+          'Content-Security-Policy': "default-src 'none'; script-src 'unsafe-inline'; base-uri 'none'",
+        });
+        res.end(renderPopupCallbackHtml({ ok: false, error: errMsg }));
+        return true;
+      }
+      res.writeHead(302, { Location: '/' });
+      res.end();
+      return true;
+    }
 
     try {
       const { claims, returnTo, popup } = await handleOidcCallback(
@@ -251,30 +316,24 @@ export async function handleAuthRoutes(
       );
 
       if (!userRow) {
-        const byUsername = await db.queryOne<DbUser>(
-          `SELECT id, username, display_name, role, created_at FROM ${usersTable} WHERE username = ?`,
-          [claims.username]
+        // Strictly identify users by oidc_sub; never hijack an existing local account by username match.
+        let candidateUsername = claims.username || `user_${claims.sub.slice(0, 8)}`;
+        const collision = await db.queryOne<{ id: number }>(
+          `SELECT id FROM ${usersTable} WHERE username = ?`,
+          [candidateUsername]
         );
-        if (byUsername) {
-          await db.execute(
-            `UPDATE ${usersTable} SET oidc_sub = ?, display_name = ?, role = ? WHERE id = ?`,
-            [claims.sub, claims.displayName, claims.role, byUsername.id]
-          );
-          userRow = await db.queryOne<DbUser>(
-            `SELECT id, username, display_name, role, created_at FROM ${usersTable} WHERE id = ?`,
-            [byUsername.id]
-          );
-        } else {
-          const pwHash = hashPassword(crypto.randomBytes(24).toString('hex'));
-          const newId = await db.insertReturningId(
-            `INSERT INTO ${usersTable} (username, display_name, password_hash, role, oidc_sub) VALUES (?, ?, ?, ?, ?)`,
-            [claims.username, claims.displayName, pwHash, claims.role, claims.sub]
-          );
-          userRow = await db.queryOne<DbUser>(
-            `SELECT id, username, display_name, role, created_at FROM ${usersTable} WHERE id = ?`,
-            [newId]
-          );
+        if (collision) {
+          candidateUsername = `${candidateUsername.slice(0, 24)}_${crypto.randomBytes(3).toString('hex')}`;
         }
+        const pwHash = hashPassword(crypto.randomBytes(24).toString('hex'));
+        const newId = await db.insertReturningId(
+          `INSERT INTO ${usersTable} (username, display_name, password_hash, role, oidc_sub) VALUES (?, ?, ?, ?, ?)`,
+          [candidateUsername, claims.displayName, pwHash, claims.role, claims.sub]
+        );
+        userRow = await db.queryOne<DbUser>(
+          `SELECT id, username, display_name, role, created_at FROM ${usersTable} WHERE id = ?`,
+          [newId]
+        );
       } else {
         await db.execute(
           `UPDATE ${usersTable} SET display_name = ?, role = ? WHERE id = ?`,
@@ -286,23 +345,23 @@ export async function handleAuthRoutes(
         throw new Error('Không thể khởi tạo tài khoản người dùng.');
       }
 
-      const sessionToken = await signToken(Number(userRow.id));
+      const sessionToken = await signToken(Number(userRow.id), {
+        sid: claims.sid,
+        oidcSub: claims.sub,
+      });
       res.setHeader('Set-Cookie', [
-        `kt_oidc_tx=; Path=/; HttpOnly; SameSite=Lax; Secure; Max-Age=0`,
-        `kt_session=${encodeURIComponent(sessionToken)}; Path=/; HttpOnly; SameSite=Lax; Secure; Max-Age=${60 * 60 * 24 * 14}`,
-        `kt_id_token=${encodeURIComponent(claims.idToken)}; Path=/; HttpOnly; SameSite=Lax; Secure; Max-Age=${60 * 60 * 24}`,
+        `kt_oidc_tx=; Path=/; HttpOnly; SameSite=Lax${secureFlag}; Max-Age=0`,
+        `kt_session=${encodeURIComponent(sessionToken)}; Path=/; HttpOnly; SameSite=Lax${secureFlag}; Max-Age=${SESSION_TTL_SECONDS}`,
+        `kt_id_token=${encodeURIComponent(claims.idToken)}; Path=/; HttpOnly; SameSite=Lax${secureFlag}; Max-Age=${SESSION_TTL_SECONDS}`,
       ]);
 
       if (popup) {
-        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-        res.end(`<!DOCTYPE html><html><body><script>
-if (window.opener) {
-  window.opener.postMessage({ type: 'hostbynor-sso-success' }, window.location.origin);
-  window.close();
-} else {
-  window.location.replace(${JSON.stringify(returnTo)});
-}
-</script><p>Đăng nhập thành công. Đang đóng cửa sổ...</p></body></html>`);
+        res.writeHead(200, {
+          'Content-Type': 'text/html; charset=utf-8',
+          'Cache-Control': 'no-store',
+          'Content-Security-Policy': "default-src 'none'; script-src 'unsafe-inline'; base-uri 'none'",
+        });
+        res.end(renderPopupCallbackHtml({ ok: true, returnTo }));
         return true;
       }
 
@@ -310,18 +369,72 @@ if (window.opener) {
       res.end();
       return true;
     } catch (err: any) {
+      res.setHeader(
+        'Set-Cookie',
+        `kt_oidc_tx=; Path=/; HttpOnly; SameSite=Lax${secureFlag}; Max-Age=0`
+      );
+      const errMsg = err?.message || 'Đăng nhập SSO thất bại.';
+      if (isPopupHint) {
+        res.writeHead(400, {
+          'Content-Type': 'text/html; charset=utf-8',
+          'Cache-Control': 'no-store',
+          'Content-Security-Policy': "default-src 'none'; script-src 'unsafe-inline'; base-uri 'none'",
+        });
+        res.end(renderPopupCallbackHtml({ ok: false, error: errMsg }));
+        return true;
+      }
       res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' });
-      res.end(err?.message || 'Đăng nhập SSO thất bại.');
+      res.end(errMsg);
+      return true;
+    }
+  }
+
+  if (pathname === '/api/auth/oidc/backchannel-logout' && method === 'POST') {
+    if (!isClusterInternalRequest(req)) {
+      console.warn('[KaiwaTube][Back-Channel Logout] Rejected non-cluster request');
+      sendJson(res, 403, { error: 'Forbidden: cluster-internal endpoint only.' });
+      return true;
+    }
+    if (!isOidcEnabled()) {
+      sendJson(res, 404, { error: 'OIDC chưa được cấu hình.' });
+      return true;
+    }
+    try {
+      const rawBody = await readTextBody(req, 16 * 1024);
+      const params = new URLSearchParams(rawBody);
+      const logoutToken = params.get('logout_token') || '';
+      const claims = await verifyBackchannelLogoutToken(logoutToken);
+      const nowSec = Math.floor(Date.now() / 1000);
+      const expiresAt = nowSec + SESSION_TTL_SECONDS + 3600;
+      const revokedTable = db.table('revoked_oidc_sessions');
+
+      await db.execute(
+        `INSERT INTO ${revokedTable} (sid, sub, revoked_at, expires_at) VALUES (?, ?, ?, ?)`,
+        [claims.sid ?? null, claims.sub ?? null, nowSec, expiresAt]
+      );
+      await db.execute(`DELETE FROM ${revokedTable} WHERE expires_at <= ?`, [nowSec]);
+      console.info(
+        `[KaiwaTube][Back-Channel Logout] Revoked sid=${claims.sid ?? '-'} sub=${claims.sub ?? '-'}`
+      );
+      sendJson(res, 200, { ok: true });
+      return true;
+    } catch (err: any) {
+      console.warn('[KaiwaTube][Back-Channel Logout] Invalid logout_token:', err?.message);
+      sendJson(res, 400, { error: err?.message || 'Invalid logout_token' });
       return true;
     }
   }
 
   if ((pathname === '/api/auth/oidc/logout' || pathname === '/api/auth/logout') && (method === 'GET' || method === 'POST')) {
+    if (method === 'POST' && !isSameOriginPost(req)) {
+      sendJson(res, 403, { error: 'Invalid origin for logout request.' });
+      return true;
+    }
     const cookies = parseCookies(req);
     const idTokenHint = cookies.kt_id_token || '';
     res.setHeader('Set-Cookie', [
-      `kt_session=; Path=/; HttpOnly; SameSite=Lax; Secure; Max-Age=0`,
-      `kt_id_token=; Path=/; HttpOnly; SameSite=Lax; Secure; Max-Age=0`,
+      `kt_session=; Path=/; HttpOnly; SameSite=Lax${secureFlag}; Max-Age=0`,
+      `kt_id_token=; Path=/; HttpOnly; SameSite=Lax${secureFlag}; Max-Age=0`,
     ]);
     const endUrl = isOidcEnabled() ? await buildEndSessionUrl(idTokenHint) : '/';
     if (method === 'POST') {
@@ -469,6 +582,13 @@ if (window.opener) {
   if (pathname === '/api/auth/me' && method === 'GET') {
     const user = await getAuthUser(req);
     if (!user) {
+      const cookies = parseCookies(req);
+      if (cookies.kt_session || cookies.kt_id_token) {
+        res.setHeader('Set-Cookie', [
+          `kt_session=; Path=/; HttpOnly; SameSite=Lax${secureFlag}; Max-Age=0`,
+          `kt_id_token=; Path=/; HttpOnly; SameSite=Lax${secureFlag}; Max-Age=0`,
+        ]);
+      }
       sendJson(res, 401, { user: null, error: 'Chưa đăng nhập.' });
       return true;
     }
@@ -477,6 +597,10 @@ if (window.opener) {
   }
 
   if (pathname === '/api/auth/claim-admin' && method === 'POST') {
+    if (isOidcEnabled()) {
+      sendJson(res, 403, { error: 'Phân quyền Admin được quản lý qua HostByNor SSO.' });
+      return true;
+    }
     const user = await getAuthUser(req);
     if (!user) {
       sendJson(res, 401, { error: 'Bạn cần đăng nhập trước.' });
