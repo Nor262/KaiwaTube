@@ -306,6 +306,7 @@ export function App() {
   const animFrameIdRef = useRef<number | null>(null);
   const transcriptListRef = useRef<HTMLDivElement>(null);
   const isWordHoveredRef = useRef(false);
+  const wasPlayingBeforeHoverRef = useRef(false);
   const isUserScrollingRef = useRef(false);
   const userScrollTimeoutRef = useRef<any>(null);
   const isSeekingUntilRef = useRef<number>(0);
@@ -1532,7 +1533,35 @@ export function App() {
   updateCueFieldRef.current = handleUpdateCueField;
 
   const handleWordHoverChange = useCallback((hovered: boolean) => {
+    const prev = isWordHoveredRef.current;
     isWordHoveredRef.current = hovered;
+    const player = playerRef.current;
+    if (!player) return;
+
+    if (hovered && !prev) {
+      try {
+        const state = typeof player.getPlayerState === 'function' ? player.getPlayerState() : -1;
+        if (state === 1) {
+          wasPlayingBeforeHoverRef.current = true;
+          if (typeof player.pauseVideo === 'function') {
+            player.pauseVideo();
+            setIsPlaying(false);
+          }
+        } else {
+          wasPlayingBeforeHoverRef.current = false;
+        }
+      } catch {}
+    } else if (!hovered && prev) {
+      if (wasPlayingBeforeHoverRef.current) {
+        wasPlayingBeforeHoverRef.current = false;
+        try {
+          if (typeof player.playVideo === 'function') {
+            player.playVideo();
+            setIsPlaying(true);
+          }
+        } catch {}
+      }
+    }
   }, []);
   const handleTranscriptJump = useCallback((cue: SubtitleCue) => {
     jumpToCueRef.current(cue);
