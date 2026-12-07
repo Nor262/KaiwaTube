@@ -6,7 +6,6 @@ import {
   SkipForward,
   Repeat,
   Upload,
-  Sparkles,
   BookOpen,
   ListVideo,
   MessageSquareText,
@@ -90,10 +89,16 @@ import { FavoritesView } from './components/FavoritesView';
 import { SubtitleControlBar } from './components/SubtitleControlBar';
 import { AnalysisTabPanel } from './components/AnalysisTabPanel';
 import { SettingsModal } from './components/SettingsModal';
-import { NorLogo } from './components/NorLogo';
+import { KaiwaLogo } from './components/KaiwaLogo';
+import {
+  THEME_STORAGE_KEY,
+  ThemePreference,
+  getNextManualTheme,
+  parseThemePreference,
+  resolveEffectiveTheme,
+} from './utils/theme';
 
 const RECENT_STORAGE_KEY = 'nihongo_recent_watch';
-const THEME_STORAGE_KEY = 'nor_theme';
 
 function loadRecentFromStorage(): RecentWatchItem[] {
   try {
@@ -136,16 +141,20 @@ function formatPlaybackClock(secFloat: number): string {
 
 export function App() {
   // Theme: follows OS prefers-color-scheme by default, local toggle overrides in localStorage
-  const [theme, setTheme] = useState<'light' | 'dark'>(() => {
+  const [themePref, setThemePref] = useState<ThemePreference>(() => {
     try {
-      const saved = localStorage.getItem(THEME_STORAGE_KEY);
-      if (saved === 'dark' || saved === 'light') return saved;
-    } catch {}
-    if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-color-scheme: dark)').matches) {
-      return 'dark';
+      return parseThemePreference(localStorage.getItem(THEME_STORAGE_KEY));
+    } catch {
+      return 'system';
     }
-    return 'light';
   });
+  const [systemPrefersDark, setSystemPrefersDark] = useState<boolean>(() => {
+    if (typeof window !== 'undefined' && window.matchMedia) {
+      return window.matchMedia('(prefers-color-scheme: dark)').matches;
+    }
+    return false;
+  });
+  const theme = resolveEffectiveTheme(themePref, systemPrefersDark);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   // Navigation & Route Mode
@@ -269,11 +278,7 @@ export function App() {
     if (typeof window === 'undefined' || !window.matchMedia) return;
     const mq = window.matchMedia('(prefers-color-scheme: dark)');
     const onChange = (e: MediaQueryListEvent) => {
-      try {
-        const saved = localStorage.getItem(THEME_STORAGE_KEY);
-        if (saved === 'dark' || saved === 'light') return;
-      } catch {}
-      setTheme(e.matches ? 'dark' : 'light');
+      setSystemPrefersDark(e.matches);
     };
     mq.addEventListener('change', onChange);
     return () => mq.removeEventListener('change', onChange);
@@ -1544,7 +1549,7 @@ export function App() {
 
   const renderSidebarNav = (collapsed: boolean, closeMobileDrawer = false) => (
     <>
-      <nav className="space-y-1.5 w-full" aria-label="Điều hướng chính">
+      <nav className="space-y-1 w-full" aria-label="Điều hướng chính">
         <button
           type="button"
           onClick={() => {
@@ -1552,10 +1557,10 @@ export function App() {
             if (closeMobileDrawer) setMobileMenuOpen(false);
           }}
           aria-current={appMode === 'home' ? 'page' : undefined}
-          className={`nor-nav-item ${collapsed ? 'justify-center px-0' : ''}`}
+          className={`kt-nav-item ${collapsed ? 'justify-center px-0' : ''}`}
           title="Trang chủ"
         >
-          <Home className="w-4 h-4 shrink-0" strokeWidth={1.5} />
+          <Home strokeWidth={1.5} />
           {!collapsed && <span className="truncate">Trang chủ</span>}
         </button>
 
@@ -1567,10 +1572,10 @@ export function App() {
               if (closeMobileDrawer) setMobileMenuOpen(false);
             }}
             aria-current={appMode === 'watch' ? 'page' : undefined}
-            className={`nor-nav-item ${collapsed ? 'justify-center px-0' : ''}`}
+            className={`kt-nav-item ${collapsed ? 'justify-center px-0' : ''}`}
             title="Phòng học Video"
           >
-            <Play className="w-4 h-4 shrink-0" strokeWidth={1.5} />
+            <Play strokeWidth={1.5} />
             {!collapsed && <span className="truncate">Phòng học Video</span>}
           </button>
         )}
@@ -1583,11 +1588,11 @@ export function App() {
             if (closeMobileDrawer) setMobileMenuOpen(false);
           }}
           aria-current={appMode === 'search' ? 'page' : undefined}
-          className={`nor-nav-item ${collapsed ? 'justify-center px-0' : ''}`}
-          title="Tìm kiếm YouTube"
+          className={`kt-nav-item ${collapsed ? 'justify-center px-0' : ''}`}
+          title="Tìm kiếm"
         >
-          <Search className="w-4 h-4 shrink-0" strokeWidth={1.5} />
-          {!collapsed && <span className="truncate">Tìm kiếm YouTube</span>}
+          <Search strokeWidth={1.5} />
+          {!collapsed && <span className="truncate">Tìm kiếm</span>}
         </button>
 
         <button
@@ -1598,10 +1603,10 @@ export function App() {
             if (closeMobileDrawer) setMobileMenuOpen(false);
           }}
           aria-current={appMode === 'favorites' ? 'page' : undefined}
-          className={`nor-nav-item ${collapsed ? 'justify-center px-0' : ''}`}
-          title="Yêu thích & Playlist"
+          className={`kt-nav-item ${collapsed ? 'justify-center px-0' : ''}`}
+          title="Yêu thích"
         >
-          <Heart className="w-4 h-4 shrink-0" strokeWidth={1.5} />
+          <Heart strokeWidth={1.5} />
           {!collapsed && (
             <span className="truncate">
               Yêu thích {favorites.length > 0 ? `(${favorites.length})` : ''}
@@ -1610,7 +1615,7 @@ export function App() {
         </button>
       </nav>
 
-      <div className="space-y-1.5 w-full pt-3 border-t border-[var(--border)]">
+      <div className="space-y-1 w-full pt-3 border-t border-[var(--border)]">
         {currentUser?.role === 'admin' && (
           <button
             type="button"
@@ -1618,10 +1623,10 @@ export function App() {
               setShowAdminModal(true);
               if (closeMobileDrawer) setMobileMenuOpen(false);
             }}
-            className={`nor-nav-item ${collapsed ? 'justify-center px-0' : ''}`}
-            title="Quản trị Phân quyền & Kiểm duyệt"
+            className={`kt-nav-item ${collapsed ? 'justify-center px-0' : ''}`}
+            title="Quản trị Admin"
           >
-            <Shield className="w-4 h-4 shrink-0" strokeWidth={1.5} />
+            <Shield strokeWidth={1.5} />
             {!collapsed && <span className="truncate">Quản trị Admin</span>}
           </button>
         )}
@@ -1632,21 +1637,21 @@ export function App() {
             setShowAuthModal(true);
             if (closeMobileDrawer) setMobileMenuOpen(false);
           }}
-          className={`nor-nav-item ${collapsed ? 'justify-center px-0' : ''}`}
-          title="Tài khoản & Phân quyền"
+          className={`kt-nav-item ${collapsed ? 'justify-center px-0' : ''}`}
+          title="Tài khoản"
         >
-          <UserCheck className="w-4 h-4 shrink-0" strokeWidth={1.5} />
+          <UserCheck strokeWidth={1.5} />
           {!collapsed && (
             <div className="text-left min-w-0">
               <div className="truncate">
                 {authStatus === 'checking'
-                  ? '...'
+                  ? '…'
                   : currentUser
                   ? currentUser.displayName
-                  : 'Đăng nhập / Đăng ký'}
+                  : 'Tài khoản'}
               </div>
               {currentUser && (
-                <div className="text-xs text-[var(--muted)] truncate">
+                <div className="text-[11px] text-[var(--muted)] truncate">
                   {currentUser.role === 'admin'
                     ? 'Admin'
                     : currentUser.role === 'contributor'
@@ -1664,11 +1669,11 @@ export function App() {
             setShowSettings(true);
             if (closeMobileDrawer) setMobileMenuOpen(false);
           }}
-          className={`nor-nav-item ${collapsed ? 'justify-center px-0' : ''}`}
-          title="Cài đặt AI & Model"
+          className={`kt-nav-item ${collapsed ? 'justify-center px-0' : ''}`}
+          title="Cài đặt AI"
         >
-          <Settings className="w-4 h-4 shrink-0" strokeWidth={1.5} />
-          {!collapsed && <span className="truncate">Cài đặt AI & Model</span>}
+          <Settings strokeWidth={1.5} />
+          {!collapsed && <span className="truncate">Cài đặt AI</span>}
         </button>
       </div>
     </>
@@ -1678,19 +1683,19 @@ export function App() {
     <div className="h-screen flex flex-col bg-[var(--bg)] text-[var(--text)] overflow-hidden">
       {/* Global Status Toast */}
       {statusToast && (
-        <div role="status" aria-live="polite" className="nor-toast">
+        <div role="status" aria-live="polite" className="kt-toast">
           {statusToast}
         </div>
       )}
 
-      {/* Nor Top Header Bar */}
-      <header className="nor-bar shrink-0">
-        <div className="nor-bar__brand">
+      {/* Top Header Bar */}
+      <header className="kt-header shrink-0">
+        <div className="flex items-center gap-2.5 shrink-0">
           <button
             type="button"
             onClick={() => setMobileMenuOpen(true)}
             aria-label="Mở menu điều hướng"
-            className="nor-ghost-btn md:hidden"
+            className="kt-icon-btn kt-icon-btn--ghost md:hidden"
           >
             <Menu className="w-4 h-4" strokeWidth={1.5} />
           </button>
@@ -1700,7 +1705,7 @@ export function App() {
             onClick={() => setSidebarCollapsed((v) => !v)}
             aria-label={sidebarCollapsed ? 'Mở rộng thanh bên' : 'Thu gọn thanh bên'}
             title={sidebarCollapsed ? 'Mở rộng thanh bên' : 'Thu gọn thanh bên'}
-            className="nor-ghost-btn hidden md:inline-flex"
+            className="kt-icon-btn kt-icon-btn--ghost hidden md:inline-flex"
           >
             {sidebarCollapsed ? (
               <PanelLeft className="w-4 h-4" strokeWidth={1.5} />
@@ -1713,39 +1718,42 @@ export function App() {
             type="button"
             onClick={goHome}
             aria-label="Về trang chính KaiwaTube"
-            className="inline-flex items-center gap-3 bg-transparent border-0 p-0 cursor-pointer text-[var(--text)] min-h-[44px]"
+            className="inline-flex items-center bg-transparent border-0 p-1 cursor-pointer text-[var(--text)]"
           >
-            <NorLogo />
-            <span className="osd hidden sm:inline">/ kaiwatube</span>
+            <KaiwaLogo />
           </button>
         </div>
 
-        {/* Unified Hairline Search & URL Omnibox */}
+        {/* Unified Search & URL Omnibox */}
         <form
           onSubmit={handleLoadUrlOrSearch}
-          className="order-last md:order-none w-full md:w-auto md:flex-1 md:max-w-xl flex items-stretch border border-[var(--border-strong)] bg-[var(--surface)] focus-within:border-[var(--text)] transition-colors"
+          className="order-last md:order-none w-full md:w-auto md:flex-1 md:max-w-[520px] flex items-center h-9 rounded-[8px] border border-[var(--border)] bg-[var(--surface-raised)] focus-within:border-[var(--border-strong)] focus-within:bg-[var(--surface)] transition-colors overflow-hidden"
         >
           <label htmlFor="header-search-input" className="sr-only">
-            Tìm kiếm video, playlist hoặc dán liên kết YouTube
+            Tìm video hoặc dán link YouTube
           </label>
           <div className="relative flex-1 min-w-0 flex items-center">
+            <Search
+              className="w-3.5 h-3.5 text-[var(--muted)] ml-3 shrink-0 pointer-events-none"
+              strokeWidth={1.5}
+            />
             <input
               id="header-search-input"
               type="text"
               value={urlInput}
               onChange={(e) => setUrlInput(e.target.value)}
-              placeholder="Tìm video, playlist hoặc dán link YouTube..."
+              placeholder="Tìm video hoặc dán link YouTube"
               data-testid="header-search-input"
-              className="w-full min-h-[42px] bg-transparent border-0 px-3.5 pr-9 text-sm text-[var(--text)] placeholder:text-[var(--muted)] focus:outline-none"
+              className="w-full h-9 bg-transparent border-0 px-2.5 pr-8 text-[13px] text-[var(--text)] placeholder:text-[var(--muted)] focus:outline-none"
             />
             {urlInput && (
               <button
                 type="button"
                 onClick={() => setUrlInput('')}
                 aria-label="Xóa từ khóa tìm kiếm"
-                className="absolute right-1 top-1/2 -translate-y-1/2 inline-flex items-center justify-center w-8 h-8 bg-transparent border-0 text-[var(--muted)] hover:text-[var(--text)] cursor-pointer"
+                className="absolute right-1 top-1/2 -translate-y-1/2 inline-flex items-center justify-center w-7 h-7 rounded-[6px] bg-transparent border-0 text-[var(--muted)] hover:text-[var(--text)] cursor-pointer"
               >
-                <X className="w-4 h-4" strokeWidth={1.5} />
+                <X className="w-3.5 h-3.5" strokeWidth={1.5} />
               </button>
             )}
           </div>
@@ -1754,22 +1762,18 @@ export function App() {
             aria-label="Tìm kiếm"
             title="Tìm kiếm"
             data-testid="header-search-submit"
-            className="inline-flex items-center justify-center gap-1.5 min-h-[42px] px-3.5 bg-transparent hover:bg-[var(--text)] hover:text-[var(--bg)] text-[var(--text)] border-0 border-l border-[var(--border)] font-osd text-[1.0625rem] tracking-[0.05em] uppercase cursor-pointer transition-colors shrink-0"
+            className="h-9 px-3.5 bg-transparent hover:bg-[var(--surface-hover)] text-[var(--text-secondary)] hover:text-[var(--text)] border-0 border-l border-[var(--border)] text-[13px] font-medium cursor-pointer transition-colors shrink-0"
           >
-            <Search className="w-4 h-4" strokeWidth={1.5} />
-            <span className="hidden sm:inline">Tìm</span>
+            Tìm
           </button>
         </form>
 
         {/* Right Header Actions */}
         <div className="flex items-center gap-2 shrink-0">
           {appMode === 'watch' && (
-            <label
-              title="Nạp tệp phụ đề .SRT hoặc .VTT"
-              className="nor-bar-btn cursor-pointer"
-            >
-              <Upload className="w-4 h-4" strokeWidth={1.5} />
-              <span className="hidden lg:inline">Nạp .SRT / .VTT</span>
+            <label title="Nạp tệp phụ đề .SRT hoặc .VTT" className="kt-btn cursor-pointer">
+              <Upload className="w-3.5 h-3.5" strokeWidth={1.5} />
+              <span className="hidden lg:inline">Nạp .SRT</span>
               <input
                 type="file"
                 accept=".srt,.vtt"
@@ -1781,30 +1785,22 @@ export function App() {
 
           <button
             type="button"
-            onClick={() =>
-              setTheme((prev) => {
-                const next = prev === 'light' ? 'dark' : 'light';
-                try {
-                  localStorage.setItem(THEME_STORAGE_KEY, next);
-                } catch {}
-                return next;
-              })
-            }
+            onClick={() => {
+              const next = getNextManualTheme(theme);
+              setThemePref(next);
+              try {
+                localStorage.setItem(THEME_STORAGE_KEY, next);
+              } catch {}
+            }}
             aria-label={theme === 'light' ? 'Chuyển sang giao diện tối' : 'Chuyển sang giao diện sáng'}
             title={theme === 'light' ? 'Chuyển sang giao diện tối' : 'Chuyển sang giao diện sáng'}
             data-testid="theme-toggle-btn"
-            className="nor-bar-btn"
+            className="kt-icon-btn kt-icon-btn--ghost"
           >
             {theme === 'light' ? (
-              <>
-                <Moon className="w-4 h-4" strokeWidth={1.5} />
-                <span className="hidden sm:inline">Tối</span>
-              </>
+              <Moon className="w-4 h-4" strokeWidth={1.5} />
             ) : (
-              <>
-                <Sun className="w-4 h-4" strokeWidth={1.5} />
-                <span className="hidden sm:inline">Sáng</span>
-              </>
+              <Sun className="w-4 h-4" strokeWidth={1.5} />
             )}
           </button>
 
@@ -1813,12 +1809,12 @@ export function App() {
             onClick={() => setShowAuthModal(true)}
             aria-label={currentUser ? `Tài khoản ${currentUser.displayName}` : 'Đăng nhập'}
             title={currentUser ? currentUser.displayName : 'Đăng nhập'}
-            className="nor-bar-btn"
+            className="kt-btn kt-btn--ghost"
           >
             <UserCheck className="w-4 h-4" strokeWidth={1.5} />
             <span className="hidden sm:inline truncate max-w-[120px]">
               {authStatus === 'checking'
-                ? '...'
+                ? '…'
                 : currentUser
                 ? currentUser.displayName
                 : 'Đăng nhập'}
@@ -1829,20 +1825,20 @@ export function App() {
 
       {/* Body Shell: Sidebar + Workspace */}
       <div className="flex-1 flex min-h-0 overflow-hidden relative">
-        {/* Desktop Collapsible Sidebar (~240px expanded) */}
+        {/* Desktop Collapsible Sidebar (232px expanded) */}
         <aside
           className={`hidden md:flex ${
-            sidebarCollapsed ? 'w-[68px] items-center' : 'w-[240px]'
+            sidebarCollapsed ? 'w-[64px] items-center' : 'w-[232px]'
           } bg-[var(--bg)] border-r border-[var(--border)] flex-col justify-between p-3 shrink-0`}
         >
           {renderSidebarNav(sidebarCollapsed, false)}
         </aside>
 
-        {/* Mobile Drawer Menu (<= 760px) */}
+        {/* Mobile Drawer Menu */}
         {mobileMenuOpen && (
           <div className="md:hidden fixed inset-0 z-50 flex">
             <div
-              className="fixed inset-0 bg-[#000000B3]"
+              className="fixed inset-0 bg-black/60 backdrop-blur-[2px]"
               onClick={() => setMobileMenuOpen(false)}
               aria-hidden="true"
             />
@@ -1850,19 +1846,16 @@ export function App() {
               role="dialog"
               aria-modal="true"
               aria-label="Menu điều hướng"
-              className="relative z-10 w-[260px] max-w-[85vw] bg-[var(--bg)] border-r border-[var(--border-strong)] p-4 flex flex-col justify-between gap-4"
+              className="relative z-10 w-[260px] max-w-[85vw] bg-[var(--surface)] border-r border-[var(--border-strong)] p-4 flex flex-col justify-between gap-4"
             >
               <div className="space-y-4">
                 <div className="flex items-center justify-between gap-2 pb-3 border-b border-[var(--border)]">
-                  <div className="flex items-center gap-2">
-                    <NorLogo />
-                    <span className="osd">/ kaiwatube</span>
-                  </div>
+                  <KaiwaLogo />
                   <button
                     type="button"
                     onClick={() => setMobileMenuOpen(false)}
                     aria-label="Đóng menu điều hướng"
-                    className="nor-icon-btn"
+                    className="kt-icon-btn kt-icon-btn--ghost w-8 h-8"
                   >
                     <X className="w-4 h-4" strokeWidth={1.5} />
                   </button>
@@ -1961,14 +1954,18 @@ export function App() {
               onBackToPlayer={goHome}
             />
           ) : appMode === 'not_found' ? (
-            <main className="flex-1 overflow-y-auto bg-[var(--bg)]">
-              <div className="container section">
-                <div className="empty max-w-xl mx-auto">
-                  <span className="osd rec">404 · Mất tín hiệu</span>
-                  <h1 className="m-0 text-3xl sm:text-4xl">Không tìm thấy trang này.</h1>
-                  <p>Đường dẫn bạn truy cập không tồn tại hoặc đã bị thay đổi.</p>
-                  <button type="button" onClick={goHome} className="btn btn--primary">
-                    Về trang chính
+            <main className="flex-1 overflow-y-auto bg-[var(--bg)] py-12">
+              <div className="kt-workspace">
+                <div className="kt-empty max-w-md mx-auto">
+                  <span className="kt-badge font-mono">404</span>
+                  <h1 className="m-0 text-[22px] font-medium text-[var(--text)]">
+                    Không tìm thấy trang này
+                  </h1>
+                  <p className="m-0 text-[13px] text-[var(--muted)]">
+                    Đường dẫn bạn truy cập không tồn tại hoặc đã bị thay đổi.
+                  </p>
+                  <button type="button" onClick={goHome} className="kt-btn kt-btn--primary mt-1">
+                    Về trang chủ
                   </button>
                 </div>
               </div>
@@ -1978,10 +1975,9 @@ export function App() {
             <div className="flex-1 flex flex-col lg:flex-row min-h-0 overflow-y-auto lg:overflow-hidden">
               {/* Left Main Player Column */}
               <main className="lg:flex-1 flex flex-col p-4 sm:p-5 gap-4 min-w-0 lg:overflow-y-auto">
-                <div className="flex items-end justify-between gap-3 flex-wrap pb-3 border-b border-[var(--border)]">
+                <div className="flex items-center justify-between gap-3 flex-wrap pb-3 border-b border-[var(--border)]">
                   <div className="min-w-0 flex-1">
-                    <span className="osd rec block">Phòng học Video</span>
-                    <h2 className="m-0 mt-1 text-xl sm:text-2xl truncate text-[var(--text)]">
+                    <h1 className="m-0 text-[18px] sm:text-[20px] font-medium tracking-[-0.015em] truncate text-[var(--text)]">
                       {seriesTitle || 'Đang tải thông tin video…'}
                       {sourceKind === 'anime' && currentEpNum
                         ? ` · Tập ${currentEpNum}`
@@ -1991,7 +1987,7 @@ export function App() {
                             return cur ? ` · ${cur.title}` : '';
                           })()
                         : ''}
-                    </h2>
+                    </h1>
                   </div>
 
                   <div className="flex items-center gap-2 shrink-0">
@@ -1999,15 +1995,15 @@ export function App() {
                       type="button"
                       onClick={() => void handleToggleFavorite(currentMediaFavoritePayload)}
                       aria-pressed={isCurrentMediaFavorited}
-                      className={`nor-bar-btn ${
+                      className={`kt-btn kt-btn--sm ${
                         isCurrentMediaFavorited
-                          ? 'border-[var(--rec)] text-[var(--rec)]'
+                          ? 'border-[var(--accent-border)] text-[var(--accent)] bg-[var(--accent-soft)]'
                           : ''
                       }`}
                       title={isCurrentMediaFavorited ? 'Đã lưu Yêu thích' : 'Lưu vào mục Yêu thích'}
                     >
                       <Heart
-                        className={`w-4 h-4 ${isCurrentMediaFavorited ? 'fill-current' : ''}`}
+                        className={`w-3.5 h-3.5 ${isCurrentMediaFavorited ? 'fill-current' : ''}`}
                         strokeWidth={1.5}
                       />
                       {isCurrentMediaFavorited ? 'Đã lưu' : 'Yêu thích'}
@@ -2015,18 +2011,18 @@ export function App() {
 
                     <span
                       ref={timeDisplayRef}
-                      className="nor-timecode min-h-[44px] inline-flex items-center px-3 border border-[var(--border)]"
+                      className="kt-timecode kt-timecode--surface h-8 px-2.5 text-[12px]"
                     />
                   </div>
                 </div>
 
-                {/* Square Video Frame */}
-                <div className="w-full aspect-video bg-[var(--noir)] overflow-hidden border border-[var(--border)] relative">
+                {/* Video Player Frame */}
+                <div className="w-full aspect-video bg-[#080809] rounded-[12px] overflow-hidden border border-[var(--border)] relative">
                   <div id="youtube-player-element" className="w-full h-full" />
                   {subLoading && (
                     <div
                       data-testid="player-subtitle-gate"
-                      className="absolute inset-0 z-10 bg-[var(--noir)] flex flex-col items-center justify-center gap-3 p-4 text-center text-[var(--nga)]"
+                      className="absolute inset-0 z-10 bg-[#0A0A0B]/95 flex flex-col items-center justify-center gap-3 p-4 text-center text-[#F0F0F2]"
                     >
                       {(mediaThumbnail || videoId) && (
                         <img
@@ -2036,11 +2032,11 @@ export function App() {
                         />
                       )}
                       <div className="relative z-10 flex flex-col items-center gap-2.5 max-w-sm">
-                        <Loader2 className="w-7 h-7 animate-spin text-[var(--nga)]" strokeWidth={1.5} />
-                        <p className="osd rec m-0 text-[var(--nga)]" role="status">
+                        <Loader2 className="w-6 h-6 animate-spin text-[#F0F0F2]" strokeWidth={1.5} />
+                        <p className="m-0 text-[14px] font-medium text-[#F0F0F2]" role="status">
                           Đang tải phụ đề…
                         </p>
-                        <p className="m-0 text-xs text-[var(--bac)]">
+                        <p className="m-0 text-[12px] text-[#9A9AA2]">
                           Video sẽ bắt đầu ngay khi đồng bộ xong phụ đề để tránh lệch hình và lời thoại.
                         </p>
                       </div>
@@ -2048,24 +2044,31 @@ export function App() {
                   )}
                 </div>
 
-                {/* Bilingual Subtitle Box with Kanji Hover & Click */}
+                {/* Bilingual Subtitle Stage with Kanji Hover & Click */}
                 <div
                   onClick={() => {
                     if (activeCue) jumpToCue(activeCue);
                   }}
-                  className="p-4 sm:p-5 bg-[var(--surface)] border border-[var(--border)] border-l-2 border-l-[var(--rec)] text-center space-y-2 min-h-[112px] flex flex-col justify-center relative cursor-pointer hover:border-[var(--border-strong)] transition-colors"
+                  className={`p-4 sm:p-5 bg-[var(--surface)] rounded-[12px] border text-center space-y-2 min-h-[116px] flex flex-col justify-center relative cursor-pointer transition-colors ${
+                    activeCue
+                      ? 'border-[var(--border-strong)]'
+                      : 'border-[var(--border)] hover:border-[var(--border-strong)]'
+                  }`}
                   title="Bấm vào khung để phát lại từ đầu câu thoại này"
                 >
                   {subLoading ? (
                     <div className="flex items-center justify-center gap-2">
-                      <Loader2 className="w-4 h-4 animate-spin text-[var(--text)]" strokeWidth={1.5} />
-                      <span className="osd" role="status">
+                      <Loader2 className="w-4 h-4 animate-spin text-[var(--muted)]" strokeWidth={1.5} />
+                      <span className="text-[13px] text-[var(--muted)]" role="status">
                         Đang đồng bộ phụ đề…
                       </span>
                     </div>
                   ) : activeCue ? (
                     <div className="space-y-2">
-                      <div className="text-xl sm:text-2xl font-medium text-[var(--text)] leading-relaxed tracking-wide">
+                      <div
+                        lang="ja"
+                        className="kt-jp text-[21px] sm:text-[23px] font-medium text-[var(--text)]"
+                      >
                         <InteractiveJapaneseText
                           text={activeCue.ja}
                           apiKey={apiKey}
@@ -2075,31 +2078,31 @@ export function App() {
                         />
                       </div>
                       {activeCue.vi && (
-                        <div className="text-sm text-[var(--muted)] leading-normal">
+                        <div className="text-[15px] text-[var(--text-secondary)] leading-[1.5]">
                           {activeCue.vi}
                         </div>
                       )}
                     </div>
                   ) : subError ? (
-                    <div className="notice notice--warn flex items-center justify-center gap-2 text-xs">
+                    <div className="kt-notice kt-notice--warn flex items-center justify-center gap-2 text-[13px]">
                       <AlertCircle className="w-4 h-4 shrink-0" strokeWidth={1.5} />
                       <span>{subError}</span>
                     </div>
                   ) : (
-                    <div className="osd text-base">
+                    <div className="text-[13px] text-[var(--muted)]">
                       Đoạn nhạc hoặc im lặng · Chờ lời thoại tiếp theo
                     </div>
                   )}
                 </div>
 
                 {/* Learning Controls */}
-                <div className="flex flex-wrap items-center justify-center gap-2 py-1">
+                <div className="flex flex-wrap items-center justify-center gap-2 py-0.5">
                   <button
                     type="button"
                     onClick={() => stepCue(-1)}
                     aria-label="Lùi 1 câu"
                     title="Lùi 1 câu"
-                    className="nor-icon-btn"
+                    className="kt-icon-btn"
                   >
                     <SkipBack className="w-4 h-4" strokeWidth={1.5} />
                   </button>
@@ -2112,7 +2115,7 @@ export function App() {
                     }
                     aria-label={isPlaying ? 'Tạm dừng video' : 'Phát video'}
                     title={isPlaying ? 'Tạm dừng' : 'Phát'}
-                    className="btn btn--primary"
+                    className="kt-btn kt-btn--primary px-5"
                   >
                     {isPlaying ? (
                       <>
@@ -2121,7 +2124,7 @@ export function App() {
                       </>
                     ) : (
                       <>
-                        <Play className="w-4 h-4" strokeWidth={1.5} />
+                        <Play className="w-4 h-4 fill-current" strokeWidth={1.5} />
                         Phát
                       </>
                     )}
@@ -2131,7 +2134,7 @@ export function App() {
                     onClick={() => stepCue(1)}
                     aria-label="Tiến 1 câu"
                     title="Tiến 1 câu"
-                    className="nor-icon-btn"
+                    className="kt-icon-btn"
                   >
                     <SkipForward className="w-4 h-4" strokeWidth={1.5} />
                   </button>
@@ -2141,7 +2144,7 @@ export function App() {
                     aria-pressed={loopCue}
                     aria-label="Lặp lại câu thoại hiện tại"
                     title="Lặp lại câu này"
-                    className={`nor-icon-btn ${loopCue ? 'nor-icon-btn--active' : ''}`}
+                    className={`kt-icon-btn ${loopCue ? 'kt-icon-btn--active' : ''}`}
                   >
                     <Repeat className="w-4 h-4" strokeWidth={1.5} />
                   </button>
@@ -2149,25 +2152,25 @@ export function App() {
                     <button
                       type="button"
                       onClick={() => handleAnalyzeCue((activeCue || selectedCue)!)}
-                      className="btn"
+                      className="kt-btn"
                     >
-                      <Sparkles className="w-4 h-4" strokeWidth={1.5} />
-                      AI Giải thích câu này
+                      <BookOpen className="w-4 h-4 text-[var(--grammar)]" strokeWidth={1.5} />
+                      Giải thích câu này
                     </button>
                   )}
                 </div>
               </main>
 
               {/* Right Panel: Transcript + Deep Analysis + Episodes/Playlist */}
-              <aside className="w-full lg:w-[460px] xl:w-[520px] 2xl:w-[560px] min-h-[420px] lg:min-h-0 border-t lg:border-t-0 lg:border-l border-[var(--border)] bg-[var(--bg)] flex flex-col shrink-0">
-                <div className="px-4 bg-[var(--surface)] border-b border-[var(--border)] shrink-0">
-                  <div className="tabs border-b-0" role="tablist" aria-label="Bảng học tập">
+              <aside className="w-full lg:w-[440px] xl:w-[500px] 2xl:w-[540px] min-h-[420px] lg:min-h-0 border-t lg:border-t-0 lg:border-l border-[var(--border)] bg-[var(--bg)] flex flex-col shrink-0">
+                <div className="px-3 bg-[var(--surface)] border-b border-[var(--border)] shrink-0">
+                  <div className="kt-tabs border-b-0" role="tablist" aria-label="Bảng học tập">
                     <button
                       type="button"
                       role="tab"
                       aria-selected={rightTab === 'transcript'}
                       onClick={() => setRightTab('transcript')}
-                      className="tab"
+                      className="kt-tab"
                     >
                       <MessageSquareText className="w-4 h-4" strokeWidth={1.5} />
                       Hội thoại ({cues.length})
@@ -2177,7 +2180,7 @@ export function App() {
                       role="tab"
                       aria-selected={rightTab === 'analysis'}
                       onClick={() => setRightTab('analysis')}
-                      className="tab"
+                      className="kt-tab"
                     >
                       <BookOpen className="w-4 h-4" strokeWidth={1.5} />
                       Phân tích
@@ -2187,7 +2190,7 @@ export function App() {
                       role="tab"
                       aria-selected={rightTab === 'episodes'}
                       onClick={() => setRightTab('episodes')}
-                      className="tab"
+                      className="kt-tab"
                     >
                       <ListVideo className="w-4 h-4" strokeWidth={1.5} />
                       {sourceKind === 'yt_playlist' ? 'Playlist' : 'Tập'} ({playlist.length})
@@ -2316,24 +2319,21 @@ export function App() {
                   {/* Tab 1: Transcript */}
                   {rightTab === 'transcript' &&
                     (subLoading && cues.length === 0 ? (
-                      <div className="space-y-2.5">
-                        <p className="osd mb-2" role="status">
-                          Đang tải danh sách lời thoại…
-                        </p>
+                      <div className="space-y-2.5" role="status" aria-label="Đang tải danh sách lời thoại">
                         {Array.from({ length: 5 }).map((_, idx) => (
                           <div
                             key={idx}
-                            className="p-3 bg-[var(--surface)] border border-[var(--border)] space-y-2"
+                            className="p-3 rounded-[10px] bg-[var(--surface)] border border-[var(--border)] space-y-2"
                           >
-                            <div className="h-4 w-14 bg-[var(--bg)] border border-[var(--border)]" />
-                            <div className="h-4 w-11/12 bg-[var(--bg)]" />
-                            <div className="h-3 w-8/12 bg-[var(--bg)]" />
+                            <div className="h-4 w-12 rounded-[6px] kt-skeleton" />
+                            <div className="h-4 w-11/12 rounded-[4px] kt-skeleton" />
+                            <div className="h-3 w-8/12 rounded-[4px] kt-skeleton" />
                           </div>
                         ))}
                       </div>
                     ) : cues.length === 0 ? (
-                      <div className="empty py-10">
-                        <p className="text-sm">Chưa có dòng phụ đề nào cho video này.</p>
+                      <div className="kt-empty py-10">
+                        <p className="m-0 text-[13px]">Chưa có dòng phụ đề nào cho video này.</p>
                       </div>
                     ) : (
                       cues.map((cue, cueIdx) => (
@@ -2375,8 +2375,10 @@ export function App() {
                   {/* Tab 3: Episodes / YouTube Playlist Items */}
                   {rightTab === 'episodes' &&
                     (playlist.length === 0 ? (
-                      <div className="empty py-10">
-                        <p className="text-sm">Video đơn lẻ này không thuộc danh sách phát nhiều tập.</p>
+                      <div className="kt-empty py-10">
+                        <p className="m-0 text-[13px]">
+                          Video đơn lẻ này không thuộc danh sách phát nhiều tập.
+                        </p>
                       </div>
                     ) : (
                       playlist.map((item) => {
@@ -2402,23 +2404,27 @@ export function App() {
                                 void loadSeries(currentSlug, item.ep_number, { syncUrl: 'push' });
                               }
                             }}
-                            className={`w-full text-left flex items-center gap-3 p-2.5 border cursor-pointer transition-colors ${
+                            className={`w-full text-left flex items-center gap-3 p-2.5 rounded-[10px] border cursor-pointer transition-colors ${
                               isCurrentItem
-                                ? 'bg-[var(--surface)] border-[var(--rec)]'
-                                : 'bg-[var(--bg)] border-[var(--border)] hover:border-[var(--border-strong)] hover:bg-[var(--surface)]'
+                                ? 'bg-[var(--accent-soft)] border-[var(--accent-border)]'
+                                : 'bg-[var(--surface)] border-[var(--border)] hover:border-[var(--border-strong)] hover:bg-[var(--surface-raised)]'
                             }`}
                           >
                             <img
                               src={item.thumbnail}
                               alt={item.title}
-                              className="w-20 h-12 object-cover shrink-0 border border-[var(--border)]"
+                              className="w-20 h-12 rounded-[6px] object-cover shrink-0 border border-[var(--border)]"
                             />
                             <div className="min-w-0 flex-1">
-                              <div className="text-xs font-medium text-[var(--text)] line-clamp-2">
+                              <div className="text-[13px] font-medium text-[var(--text)] line-clamp-2 leading-[1.35]">
                                 {item.title}
                               </div>
                               <div className="text-[11px] text-[var(--muted)] mt-1 flex items-center gap-2">
-                                {item.duration && <span className="nor-timecode text-xs">{item.duration}</span>}
+                                {item.duration && (
+                                  <span className="kt-timecode kt-timecode--surface">
+                                    {item.duration}
+                                  </span>
+                                )}
                                 <span className="truncate">
                                   {sourceKind === 'yt_playlist'
                                     ? item.author || 'YouTube'

@@ -161,28 +161,29 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
   const roleBadge = (role: User['role']) => {
     if (role === 'admin') {
-      return <span className="tag tag--warn">Admin</span>;
+      return <span className="kt-badge kt-badge--warn">Admin</span>;
     }
     if (role === 'contributor') {
-      return <span className="tag tag--ok">Cộng tác viên Sub</span>;
+      return <span className="kt-badge kt-badge--ok">Cộng tác viên Sub</span>;
     }
-    return <span className="tag">Thành viên</span>;
+    return <span className="kt-badge">Thành viên</span>;
   };
 
   return (
     <div
-      className="nor-modal-backdrop"
+      className="kt-modal-backdrop"
       role="dialog"
       aria-modal="true"
       aria-labelledby="auth-modal-title"
+      onClick={onClose}
     >
-      <div className="nor-modal">
+      <div className="kt-modal" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-[var(--border)]">
           <div className="flex items-center gap-2.5 min-w-0">
-            <UserCheck className="w-5 h-5 text-[var(--text)] shrink-0" strokeWidth={1.5} />
+            <UserCheck className="w-4 h-4 text-[var(--muted)] shrink-0" strokeWidth={1.5} />
             <h2
               id="auth-modal-title"
-              className="m-0 text-xl font-light text-[var(--text)] truncate"
+              className="m-0 text-[16px] font-medium text-[var(--text)] truncate"
             >
               {currentUser ? 'Tài khoản & Phân quyền' : 'Đăng nhập / Đăng ký'}
             </h2>
@@ -191,7 +192,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Đóng hộp thoại tài khoản"
-            className="nor-icon-btn shrink-0"
+            className="kt-icon-btn kt-icon-btn--ghost w-8 h-8 shrink-0"
           >
             <X className="w-4 h-4" strokeWidth={1.5} />
           </button>
@@ -200,20 +201,20 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         <div className="p-5 overflow-y-auto space-y-5">
           {currentUser ? (
             <div className="space-y-4">
-              <div className="p-4 bg-[var(--surface)] border border-[var(--border)] space-y-3">
+              <div className="p-4 rounded-[12px] bg-[var(--bg)] border border-[var(--border)] space-y-3">
                 <div className="flex items-start justify-between gap-3 flex-wrap">
                   <div>
-                    <div className="text-base font-medium text-[var(--text)]">
+                    <div className="text-[15px] font-medium text-[var(--text)]">
                       {currentUser.displayName}
                     </div>
-                    <div className="text-xs text-[var(--muted)] font-mono mt-0.5">
+                    <div className="text-[12px] text-[var(--muted)] font-mono mt-0.5">
                       @{currentUser.username}
                     </div>
                   </div>
                   {roleBadge(currentUser.role)}
                 </div>
 
-                <p className="m-0 pt-3 border-t border-[var(--border)] text-sm text-[var(--muted)] leading-relaxed">
+                <p className="m-0 pt-3 border-t border-[var(--border)] text-[13px] text-[var(--text-secondary)] leading-[1.5]">
                   {currentUser.role === 'admin'
                     ? 'Bạn có toàn quyền đăng Sub Cộng đồng, xóa hoặc duyệt phụ đề lỗi và cấp quyền cho tài khoản khác.'
                     : currentUser.role === 'contributor'
@@ -222,16 +223,18 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 </p>
               </div>
 
-              {currentUser.role !== 'admin' && (
+              {currentUser.role !== 'admin' && authMode !== 'oidc' && (
                 <form
                   onSubmit={handleClaimAdmin}
-                  className="p-4 bg-[var(--surface)] border border-[var(--border)] space-y-3"
+                  className="p-4 rounded-[12px] bg-[var(--bg)] border border-[var(--border)] space-y-3"
                 >
                   <div className="flex items-center gap-2">
-                    <KeyRound className="w-4 h-4 text-[var(--text)]" strokeWidth={1.5} />
-                    <span className="osd text-[var(--text)]">Nâng cấp Admin bằng mã bí mật</span>
+                    <KeyRound className="w-4 h-4 text-[var(--muted)]" strokeWidth={1.5} />
+                    <span className="text-[13px] font-medium text-[var(--text)]">
+                      Nâng cấp Admin bằng mã bí mật
+                    </span>
                   </div>
-                  <div className="field">
+                  <div className="kt-field">
                     <label htmlFor="claim-admin-secret">Mã ADMIN_SECRET</label>
                     <div className="flex gap-2">
                       <input
@@ -240,12 +243,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                         value={adminSecret}
                         onChange={(e) => setAdminSecret(e.target.value)}
                         placeholder="Nhập ADMIN_SECRET..."
-                        className="input flex-1 text-sm"
+                        className="kt-input flex-1"
                       />
                       <button
                         type="submit"
                         disabled={loading || !adminSecret.trim()}
-                        className="btn btn--primary shrink-0"
+                        className="kt-btn kt-btn--primary shrink-0"
                       >
                         Kích hoạt
                       </button>
@@ -255,41 +258,44 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               )}
 
               {error && (
-                <div className="notice notice--danger flex items-center gap-2" role="alert">
+                <div className="kt-notice kt-notice--danger flex items-center gap-2" role="alert">
                   <AlertCircle className="w-4 h-4 shrink-0" strokeWidth={1.5} />
                   <span>{error}</span>
                 </div>
               )}
 
-              <div className="row justify-end pt-3 border-t border-[var(--border)]">
+              <div className="flex items-center justify-end gap-2 pt-3 border-t border-[var(--border)]">
                 <button
                   type="button"
                   onClick={() => {
                     onLogout();
                     onClose();
                   }}
-                  className="btn btn--danger"
+                  className="kt-btn kt-btn--danger"
                 >
                   Đăng xuất
                 </button>
-                <button type="button" onClick={onClose} className="btn btn--primary">
+                <button type="button" onClick={onClose} className="kt-btn kt-btn--primary">
                   Đóng
                 </button>
               </div>
             </div>
           ) : authMode === 'loading' ? (
-            <div className="flex items-center justify-center gap-2 py-8 text-sm text-[var(--muted)]">
-              <Loader2 className="w-4 h-4 animate-spin" />
-              <span>Đang kiểm tra cấu hình đăng nhập...</span>
+            <div className="flex items-center justify-center gap-2 py-8 text-[13px] text-[var(--muted)]">
+              <Loader2 className="w-4 h-4 animate-spin" strokeWidth={1.5} />
+              <span>Đang kiểm tra cấu hình đăng nhập…</span>
             </div>
           ) : authMode === 'oidc' ? (
             <div className="space-y-4 py-2 text-center">
-              <p className="text-sm text-[var(--muted)]">
+              <p className="text-[13px] text-[var(--text-secondary)] leading-[1.55] m-0">
                 Đăng nhập hoặc tạo tài khoản một lần cho toàn bộ hệ sinh thái{' '}
-                <span className="font-semibold text-[var(--text)]">hostbynor.id.vn</span>.
+                <span className="font-medium text-[var(--text)]">hostbynor.id.vn</span>.
               </p>
               {error && (
-                <div className="notice notice--danger flex items-start gap-2 text-left" role="alert">
+                <div
+                  className="kt-notice kt-notice--danger flex items-start gap-2 text-left"
+                  role="alert"
+                >
                   <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" strokeWidth={1.5} />
                   <span>{error}</span>
                 </div>
@@ -298,15 +304,15 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 type="button"
                 onClick={handleOidcPopupLogin}
                 disabled={loading}
-                className="btn btn--primary w-full justify-center"
+                className="kt-btn kt-btn--primary w-full justify-center"
               >
-                {loading && <Loader2 className="w-4 h-4 animate-spin" />}
+                {loading && <Loader2 className="w-4 h-4 animate-spin" strokeWidth={1.5} />}
                 <span>Tiếp tục với HostByNor SSO</span>
               </button>
             </div>
           ) : (
             <form onSubmit={handleSubmit} className="space-y-4">
-              <div className="tabs" role="tablist" aria-label="Chọn hình thức xác thực">
+              <div className="kt-tabs" role="tablist" aria-label="Chọn hình thức xác thực">
                 <button
                   type="button"
                   role="tab"
@@ -315,7 +321,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     setTab('login');
                     setError(null);
                   }}
-                  className="tab"
+                  className="kt-tab"
                 >
                   Đăng nhập
                 </button>
@@ -327,14 +333,14 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     setTab('register');
                     setError(null);
                   }}
-                  className="tab"
+                  className="kt-tab"
                 >
                   Đăng ký tài khoản
                 </button>
               </div>
 
-              <div className="stack">
-                <div className="field">
+              <div className="space-y-3.5">
+                <div className="kt-field">
                   <label htmlFor="auth-username">Tên đăng nhập</label>
                   <input
                     id="auth-username"
@@ -343,12 +349,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     value={username}
                     onChange={(e) => setUsername(e.target.value)}
                     placeholder="vd: sakurachan"
-                    className="input"
+                    className="kt-input"
                   />
                 </div>
 
                 {tab === 'register' && (
-                  <div className="field">
+                  <div className="kt-field">
                     <label htmlFor="auth-display-name">Tên hiển thị (tùy chọn)</label>
                     <input
                       id="auth-display-name"
@@ -356,12 +362,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                       value={displayName}
                       onChange={(e) => setDisplayName(e.target.value)}
                       placeholder="vd: Sakura Học Tiếng Nhật"
-                      className="input"
+                      className="kt-input"
                     />
                   </div>
                 )}
 
-                <div className="field">
+                <div className="kt-field">
                   <label htmlFor="auth-password">Mật khẩu (tối thiểu 6 ký tự)</label>
                   <input
                     id="auth-password"
@@ -370,7 +376,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="••••••"
-                    className="input"
+                    className="kt-input"
                   />
                 </div>
 
@@ -379,13 +385,13 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     <button
                       type="button"
                       onClick={() => setShowAdminInput((v) => !v)}
-                      className="btn w-full justify-start"
+                      className="kt-btn kt-btn--ghost w-full justify-start"
                     >
                       <ShieldCheck className="w-4 h-4" strokeWidth={1.5} />
                       {showAdminInput ? 'Ẩn mã kích hoạt Admin' : 'Có mã kích hoạt Admin?'}
                     </button>
                     {showAdminInput && (
-                      <div className="field">
+                      <div className="kt-field">
                         <label htmlFor="register-admin-secret">Mã ADMIN_SECRET</label>
                         <input
                           id="register-admin-secret"
@@ -393,7 +399,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                           value={adminSecret}
                           onChange={(e) => setAdminSecret(e.target.value)}
                           placeholder="Để trống nếu là tài khoản thường"
-                          className="input"
+                          className="kt-input"
                         />
                       </div>
                     )}
@@ -402,13 +408,13 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               </div>
 
               {error && (
-                <div className="notice notice--danger flex items-center gap-2" role="alert">
+                <div className="kt-notice kt-notice--danger flex items-center gap-2" role="alert">
                   <AlertCircle className="w-4 h-4 shrink-0" strokeWidth={1.5} />
                   <span>{error}</span>
                 </div>
               )}
 
-              <button type="submit" disabled={loading} className="btn btn--primary w-full">
+              <button type="submit" disabled={loading} className="kt-btn kt-btn--primary w-full">
                 {loading && <Loader2 className="w-4 h-4 animate-spin" strokeWidth={1.5} />}
                 {tab === 'login' ? 'Đăng nhập ngay' : 'Tạo tài khoản'}
               </button>

@@ -56,27 +56,27 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
   return (
     <div
-      className="nor-modal-backdrop"
+      className="kt-modal-backdrop"
       role="dialog"
       aria-modal="true"
       aria-labelledby="settings-modal-title"
     >
-      <div className="nor-modal">
+      <div className="kt-modal">
         <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-[var(--border)]">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <Settings className="w-5 h-5 text-[var(--text)] shrink-0" strokeWidth={1.5} />
+          <div className="flex items-center gap-2 min-w-0">
+            <Settings className="w-4 h-4 text-[var(--muted)] shrink-0" strokeWidth={1.5} />
             <h2
               id="settings-modal-title"
-              className="m-0 text-xl font-light text-[var(--text)] truncate"
+              className="m-0 text-[16px] font-medium text-[var(--text)] truncate"
             >
-              Cài đặt Trí tuệ Nhân tạo (Gemini AI)
+              Cài đặt AI (Gemini)
             </h2>
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Đóng hộp thoại cài đặt"
-            className="nor-icon-btn shrink-0"
+            className="kt-icon-btn kt-icon-btn--ghost w-8 h-8 shrink-0"
           >
             <X className="w-4 h-4" strokeWidth={1.5} />
           </button>
@@ -85,9 +85,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         <div className="p-5 overflow-y-auto space-y-6">
           {/* Section 1: API Key */}
           <section className="space-y-2.5">
-            <div className="osd text-[var(--text)]">1. Gemini API Key</div>
-            <div className="field">
-              <label htmlFor="settings-api-key">Google Gemini API Key</label>
+            <div className="text-[13px] font-medium text-[var(--text)]">
+              Gemini API Key
+            </div>
+            <div className="kt-field">
+              <label htmlFor="settings-api-key" className="sr-only">
+                Google Gemini API Key
+              </label>
               <div className="flex gap-2">
                 <input
                   id="settings-api-key"
@@ -95,13 +99,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   value={apiKey}
                   onChange={(e) => setApiKey(e.target.value)}
                   placeholder="Nhập Google Gemini API Key (AIzaSy...)"
-                  className="input flex-1"
+                  className="kt-input flex-1"
                 />
                 {apiKey && (
                   <button
                     type="button"
                     onClick={() => setApiKey('')}
-                    className="btn btn--danger shrink-0"
+                    className="kt-btn kt-btn--danger shrink-0"
                     title="Xóa API Key khỏi trình duyệt"
                   >
                     Xóa Key
@@ -109,14 +113,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 )}
               </div>
               <div className="flex items-center justify-between gap-2 flex-wrap pt-1">
-                <span className="field__hint">
-                  API Key chỉ lưu cục bộ trên trình duyệt của bạn và gửi qua header bảo mật tới Google.
+                <span className="text-[12px] text-[var(--muted)]">
+                  Chỉ lưu cục bộ trên trình duyệt của bạn.
                 </span>
                 <a
                   href="https://aistudio.google.com/app/apikey"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-xs underline text-[var(--text)] shrink-0"
+                  className="text-[12px] font-medium text-[var(--text)] underline underline-offset-4 hover:text-[var(--text-secondary)] shrink-0"
                 >
                   Lấy API Key miễn phí
                 </a>
@@ -127,17 +131,19 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           {/* Section 2: Model Selection */}
           <section className="space-y-3 pt-4 border-t border-[var(--border)]">
             <div className="flex items-center justify-between gap-2 flex-wrap">
-              <span className="osd text-[var(--text)]">2. Chọn mô hình (Model)</span>
+              <span className="text-[13px] font-medium text-[var(--text)]">
+                Chọn mô hình
+              </span>
               <button
                 type="button"
                 disabled={!apiKey || isDetectingModels}
                 onClick={handleScanModels}
-                className="btn min-h-[36px] py-1 px-3 text-sm"
+                className="kt-btn kt-btn--sm"
               >
                 {isDetectingModels ? (
                   <>
                     <Loader2 className="w-3.5 h-3.5 animate-spin" strokeWidth={1.5} />
-                    Đang quét...
+                    Đang quét…
                   </>
                 ) : (
                   <>
@@ -149,7 +155,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </div>
 
             {detectedModels.length > 0 && (
-              <div className="field">
+              <div className="kt-field">
                 <label htmlFor="settings-model-filter" className="sr-only">
                   Lọc danh sách mô hình
                 </label>
@@ -159,15 +165,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     type="text"
                     value={modelSearchQuery}
                     onChange={(e) => setModelSearchQuery(e.target.value)}
-                    placeholder={`Lọc nhanh trong ${detectedModels.length} models (vd: flash, lite, pro...)`}
-                    className="input flex-1 text-sm"
+                    placeholder={`Lọc nhanh trong ${detectedModels.length} models (vd: flash, pro)`}
+                    className="kt-input flex-1"
                   />
                   {modelSearchQuery && (
                     <button
                       type="button"
                       onClick={() => setModelSearchQuery('')}
                       aria-label="Xóa bộ lọc model"
-                      className="nor-icon-btn shrink-0"
+                      className="kt-icon-btn shrink-0"
                     >
                       <X className="w-4 h-4" strokeWidth={1.5} />
                     </button>
@@ -176,11 +182,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </div>
             )}
 
-            <div className="max-h-[260px] overflow-y-auto space-y-2 pr-1">
+            <div className="max-h-[240px] overflow-y-auto space-y-2 pr-1">
               {isDetectingModels ? (
-                <div className="empty py-8">
-                  <Loader2 className="w-6 h-6 animate-spin text-[var(--text)]" strokeWidth={1.5} />
-                  <p className="osd" role="status">
+                <div className="kt-empty py-8">
+                  <Loader2 className="w-5 h-5 animate-spin text-[var(--muted)]" strokeWidth={1.5} />
+                  <p className="m-0 text-[12px] text-[var(--muted)]" role="status">
                     Đang tải danh sách model…
                   </p>
                 </div>
@@ -203,45 +209,47 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         key={m.id}
                         aria-pressed={isSelected}
                         onClick={() => setGeminiModel(m.id)}
-                        className={`w-full text-left p-3 border flex items-center justify-between gap-3 cursor-pointer transition-colors ${
+                        className={`w-full text-left p-3 rounded-[10px] border flex items-center justify-between gap-3 cursor-pointer transition-colors duration-150 ${
                           isSelected
-                            ? 'bg-[var(--surface)] border-[var(--rec)]'
-                            : 'bg-[var(--bg)] border-[var(--border)] hover:border-[var(--border-strong)] hover:bg-[var(--surface)]'
+                            ? 'bg-[var(--surface-raised)] border-[var(--border-strong)]'
+                            : 'bg-[var(--bg)] border-[var(--border)] hover:border-[var(--border-strong)] hover:bg-[var(--surface-raised)]/60'
                         }`}
                       >
                         <div className="space-y-1 min-w-0 flex-1">
                           <div className="flex items-center gap-2 flex-wrap">
-                            <span className="text-sm font-medium text-[var(--text)] truncate">
+                            <span className="text-[13px] font-medium text-[var(--text)] truncate">
                               {m.name}
                             </span>
-                            <span className="tag text-xs">{m.id}</span>
+                            <span className="kt-badge font-mono text-[11px]">{m.id}</span>
                           </div>
                           {m.description && (
-                            <div className="text-xs text-[var(--muted)] line-clamp-2 leading-snug">
+                            <div className="text-[12px] text-[var(--muted)] line-clamp-2 leading-[1.4]">
                               {m.description}
                             </div>
                           )}
                         </div>
                         <div
-                          className={`w-5 h-5 border flex items-center justify-center shrink-0 ${
+                          className={`w-5 h-5 rounded-full border flex items-center justify-center shrink-0 ${
                             isSelected
-                              ? 'border-[var(--text)] bg-[var(--text)] text-[var(--bg)]'
+                              ? 'border-transparent bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)]'
                               : 'border-[var(--border-strong)]'
                           }`}
                         >
-                          {isSelected && <Check className="w-3.5 h-3.5" strokeWidth={2} />}
+                          {isSelected && <Check className="w-3 h-3" strokeWidth={2} />}
                         </div>
                       </button>
                     );
                   })
               ) : (
-                <div className="empty py-6">
-                  <p className="text-sm">Chưa có danh sách model đã quét.</p>
+                <div className="kt-empty py-6">
+                  <p className="m-0 text-[13px] text-[var(--muted)]">
+                    Chưa có danh sách model đã quét.
+                  </p>
                   <button
                     type="button"
                     disabled={!apiKey}
                     onClick={handleScanModels}
-                    className="btn"
+                    className="kt-btn kt-btn--sm"
                   >
                     Quét model từ API Key
                   </button>
@@ -249,7 +257,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               )}
             </div>
 
-            <div className="field pt-1">
+            <div className="kt-field pt-1">
               <label htmlFor="settings-manual-model">Hoặc nhập Model ID thủ công</label>
               <input
                 id="settings-manual-model"
@@ -261,19 +269,19 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   if (modelError) setModelError(null);
                 }}
                 placeholder="vd: gemini-2.5-flash"
-                className="input font-mono text-sm"
+                className="kt-input font-mono"
               />
-              {modelError && <span className="field__error">{modelError}</span>}
+              {modelError && <span className="text-[12px] text-[var(--danger)]">{modelError}</span>}
             </div>
           </section>
         </div>
 
-        <div className="flex items-center justify-between gap-3 flex-wrap px-5 py-4 border-t border-[var(--border)] bg-[var(--surface)]">
-          <span className="text-xs text-[var(--muted)]">
-            Đang chọn: <strong className="text-[var(--text)] font-mono">{geminiModel}</strong>
+        <div className="flex items-center justify-between gap-3 flex-wrap px-5 py-4 border-t border-[var(--border)] bg-[var(--bg)]">
+          <span className="text-[12px] text-[var(--muted)]">
+            Đang chọn: <span className="text-[var(--text)] font-mono font-medium">{geminiModel}</span>
           </span>
-          <div className="row">
-            <button type="button" onClick={onClose} className="btn">
+          <div className="flex items-center gap-2">
+            <button type="button" onClick={onClose} className="kt-btn kt-btn--ghost">
               Hủy
             </button>
             <button
@@ -287,7 +295,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 onSave(apiKey.trim(), candidateModel);
                 onClose();
               }}
-              className="btn btn--primary"
+              className="kt-btn kt-btn--primary"
             >
               Lưu cài đặt
             </button>

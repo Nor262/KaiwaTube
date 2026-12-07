@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import {
-  Sparkles,
+  Layers,
   Crown,
   Trash2,
   Flag,
@@ -129,10 +129,10 @@ export const SubtitleControlBar: React.FC<SubtitleControlBarProps> = ({
   };
 
   return (
-    <div className="p-3 border-b border-[var(--border)] bg-[var(--surface)] space-y-3 shrink-0">
+    <div className="p-3 border-b border-[var(--border)] bg-[var(--surface)] space-y-2.5 shrink-0">
       {/* Row 1: Track Switcher Dropdown + AI Merge */}
       <div className="flex flex-wrap sm:flex-nowrap items-stretch gap-2">
-        <div className="field flex-1 min-w-0">
+        <div className="kt-field flex-1 min-w-0">
           <label htmlFor="subtitle-source-select" className="sr-only">
             Chọn nguồn phụ đề
           </label>
@@ -141,7 +141,7 @@ export const SubtitleControlBar: React.FC<SubtitleControlBarProps> = ({
             aria-label="Chọn nguồn phụ đề"
             value={selectedValue}
             onChange={(e) => handleSelectChange(e.target.value)}
-            className="input text-xs pr-8 truncate bg-[var(--bg)]"
+            className="kt-input text-[12px] pr-8 truncate"
           >
             <option value="youtube_cc">
               Sub gốc YouTube CC (Mặc định{hasRawYouTubeSub ? '' : ' - trống'})
@@ -178,13 +178,13 @@ export const SubtitleControlBar: React.FC<SubtitleControlBarProps> = ({
           type="button"
           onClick={onRunAiMerge}
           disabled={Boolean(aiMergingStatus)}
-          className="btn btn--primary shrink-0"
+          className="kt-btn kt-btn--primary shrink-0"
           title="Dùng Gemini AI gộp các mảnh YouTube CC thành câu hoàn chỉnh và dịch toàn tập"
         >
           {aiMergingStatus ? (
             <Loader2 className="w-4 h-4 animate-spin" strokeWidth={1.5} />
           ) : (
-            <Sparkles className="w-4 h-4" strokeWidth={1.5} />
+            <Layers className="w-4 h-4" strokeWidth={1.5} />
           )}
           AI Gộp câu
         </button>
@@ -194,7 +194,7 @@ export const SubtitleControlBar: React.FC<SubtitleControlBarProps> = ({
       {aiMergingStatus && (
         <div
           role="status"
-          className="notice notice--warn flex items-center gap-2 text-xs"
+          className="kt-notice kt-notice--warn flex items-center gap-2 text-[12px] py-2"
         >
           <Loader2 className="w-4 h-4 animate-spin shrink-0" strokeWidth={1.5} />
           <span>{aiMergingStatus}</span>
@@ -203,13 +203,13 @@ export const SubtitleControlBar: React.FC<SubtitleControlBarProps> = ({
 
       {/* Row 2: Contextual Actions */}
       <div className="flex items-center justify-between gap-2 flex-wrap">
-        <div className="flex items-center gap-2 flex-wrap">
+        <div className="flex items-center gap-1.5 flex-wrap">
           {activeSourceKind !== 'youtube_cc' && (
             <button
               type="button"
               onClick={onToggleEditMode}
               aria-pressed={editMode}
-              className={`btn ${editMode ? 'btn--primary' : ''}`}
+              className={`kt-btn kt-btn--sm ${editMode ? 'kt-btn--primary' : ''}`}
               title="Bật chế độ chỉnh sửa trực tiếp câu thoại hoặc gộp 2 câu liền kề"
             >
               <Pencil className="w-3.5 h-3.5" strokeWidth={1.5} />
@@ -221,7 +221,7 @@ export const SubtitleControlBar: React.FC<SubtitleControlBarProps> = ({
             <button
               type="button"
               onClick={() => void onSaveEdits()}
-              className="btn btn--primary"
+              className="kt-btn kt-btn--primary kt-btn--sm"
             >
               <Save className="w-3.5 h-3.5" strokeWidth={1.5} />
               Lưu sửa
@@ -240,7 +240,7 @@ export const SubtitleControlBar: React.FC<SubtitleControlBarProps> = ({
                 );
                 setShowPublishBox((v) => !v);
               }}
-              className="btn"
+              className="kt-btn kt-btn--sm"
             >
               <Crown className="w-3.5 h-3.5" strokeWidth={1.5} />
               Công khai
@@ -251,7 +251,7 @@ export const SubtitleControlBar: React.FC<SubtitleControlBarProps> = ({
             (activeSourceKind === 'user_saved' ||
               activeSourceKind === 'session_ai' ||
               activeSourceKind === 'session_upload') && (
-              <span className="text-xs text-[var(--muted)] flex items-center gap-1.5">
+              <span className="text-[12px] text-[var(--muted)] flex items-center gap-1.5">
                 <Lock className="w-3.5 h-3.5 shrink-0" strokeWidth={1.5} />
                 {currentUser
                   ? 'Chỉ lưu tài khoản cá nhân'
@@ -261,12 +261,12 @@ export const SubtitleControlBar: React.FC<SubtitleControlBarProps> = ({
         </div>
 
         {/* Right: Report / Delete active track */}
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5">
           {activeCommunityTrack && currentUser && (
             <button
               type="button"
               onClick={() => setShowReportBox((v) => !v)}
-              className="btn"
+              className="kt-btn kt-btn--ghost kt-btn--sm"
               title="Báo cáo Admin nếu bản sub cộng đồng này bị sai hoặc lệch"
             >
               {reportDone ? (
@@ -287,7 +287,7 @@ export const SubtitleControlBar: React.FC<SubtitleControlBarProps> = ({
             <button
               type="button"
               onClick={() => void onDeleteCommunityTrack(activeCommunityTrack.id)}
-              className="btn btn--danger"
+              className="kt-btn kt-btn--danger kt-btn--sm"
               title="Xóa bản sub Cộng đồng này"
             >
               <Trash2 className="w-3.5 h-3.5" strokeWidth={1.5} />
@@ -299,7 +299,7 @@ export const SubtitleControlBar: React.FC<SubtitleControlBarProps> = ({
             <button
               type="button"
               onClick={() => void onDeletePersonalTrack(activePersonalTrack.id)}
-              className="btn btn--danger"
+              className="kt-btn kt-btn--danger kt-btn--sm"
               title="Xóa bản sub cá nhân này"
             >
               <Trash2 className="w-3.5 h-3.5" strokeWidth={1.5} />
@@ -311,23 +311,23 @@ export const SubtitleControlBar: React.FC<SubtitleControlBarProps> = ({
 
       {/* Inline Publish Community Form */}
       {showPublishBox && canPublishCurrent && (
-        <div className="p-3 bg-[var(--bg)] border border-[var(--border-strong)] space-y-2">
-          <div className="field">
+        <div className="p-3 rounded-[10px] bg-[var(--bg)] border border-[var(--border-strong)] space-y-2.5">
+          <div className="kt-field">
             <label htmlFor="publish-community-title">Tên bản phụ đề cộng đồng</label>
             <input
               id="publish-community-title"
               type="text"
               value={publishTitle}
               onChange={(e) => setPublishTitle(e.target.value)}
-              placeholder="Nhập tên bản sub cộng đồng..."
-              className="input text-sm"
+              placeholder="Nhập tên bản sub cộng đồng"
+              className="kt-input"
             />
           </div>
-          <div className="row justify-end">
+          <div className="flex items-center justify-end gap-2">
             <button
               type="button"
               onClick={() => setShowPublishBox(false)}
-              className="btn"
+              className="kt-btn kt-btn--ghost kt-btn--sm"
             >
               Hủy
             </button>
@@ -343,9 +343,9 @@ export const SubtitleControlBar: React.FC<SubtitleControlBarProps> = ({
                   setPublishing(false);
                 }
               }}
-              className="btn btn--primary"
+              className="kt-btn kt-btn--primary kt-btn--sm"
             >
-              {publishing ? 'Đang đăng...' : 'Xác nhận đăng'}
+              {publishing ? 'Đang đăng…' : 'Xác nhận đăng'}
             </button>
           </div>
         </div>
@@ -353,23 +353,23 @@ export const SubtitleControlBar: React.FC<SubtitleControlBarProps> = ({
 
       {/* Inline Report Form */}
       {showReportBox && activeCommunityTrack && (
-        <div className="p-3 bg-[var(--bg)] border border-[var(--warn)] space-y-2">
-          <div className="field">
+        <div className="p-3 rounded-[10px] bg-[var(--bg)] border border-[var(--border-strong)] space-y-2.5">
+          <div className="kt-field">
             <label htmlFor="report-community-reason">Mô tả lỗi phụ đề</label>
             <input
               id="report-community-reason"
               type="text"
               value={reportReason}
               onChange={(e) => setReportReason(e.target.value)}
-              placeholder="Mô tả lỗi phụ đề..."
-              className="input text-sm"
+              placeholder="Mô tả lỗi phụ đề"
+              className="kt-input"
             />
           </div>
-          <div className="row justify-end">
+          <div className="flex items-center justify-end gap-2">
             <button
               type="button"
               onClick={() => setShowReportBox(false)}
-              className="btn"
+              className="kt-btn kt-btn--ghost kt-btn--sm"
             >
               Hủy
             </button>
@@ -380,7 +380,7 @@ export const SubtitleControlBar: React.FC<SubtitleControlBarProps> = ({
                 setShowReportBox(false);
                 setReportDone(true);
               }}
-              className="btn btn--primary"
+              className="kt-btn kt-btn--primary kt-btn--sm"
             >
               Gửi báo cáo
             </button>

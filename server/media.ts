@@ -1,6 +1,13 @@
 /// <reference path="./ambient.d.ts" />
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { YoutubeTranscript } from 'youtube-transcript';
+import {
+  YoutubeTranscript,
+  YoutubeTranscriptDisabledError,
+  YoutubeTranscriptNotAvailableError,
+  YoutubeTranscriptNotAvailableLanguageError,
+  YoutubeTranscriptTooManyRequestError,
+  YoutubeTranscriptVideoUnavailableError,
+} from 'youtube-transcript';
 import yts from 'yt-search';
 import { canPublishCommunitySub, getAuthUser } from './auth.js';
 import { getDatabaseUrl, getDb } from './db.js';
@@ -23,9 +30,55 @@ import { normalizeSubtitleCueTimings } from '../src/services/subtitleTiming.js';
 
 const kanjiCache = new BoundedTtlCache<string, any>(500, 60 * 60 * 1000);
 const subCache = new BoundedTtlCache<string, any[]>(120, 30 * 60 * 1000);
+const missingSubCache = new BoundedTtlCache<string, TranscriptMissingReason>(200, 5 * 60 * 1000);
 const searchCache = new BoundedTtlCache<string, any>(200, 5 * 60 * 1000);
 const playlistCache = new BoundedTtlCache<string, any>(200, 10 * 60 * 1000);
 const homeFeedCache = new BoundedTtlCache<string, any>(32, 15 * 60 * 1000);
+
+export type TranscriptMissingReason =
+  | 'disabled'
+  | 'unavailable'
+  | 'rate_limited'
+  | 'empty'
+  | 'unexpected';
+
+export function classifyTranscriptError(err: unknown): {
+  retryWithoutLang: boolean;
+  reason: TranscriptMissingReason;
+} {
+  const msg = String((err as any)?.message || '');
+  if (
+    err instanceof YoutubeTranscriptNotAvailableLanguageError ||
+    /No transcripts are available in/i.test(msg)
+  ) {
+    return { retryWithoutLang: true, reason: 'empty' };
+  }
+  if (
+    err instanceof YoutubeTranscriptDisabledError ||
+    /Transcript is disabled/i.test(msg)
+  ) {
+    return { retryWithoutLang: false, reason: 'disabled' };
+  }
+  if (
+    err instanceof YoutubeTranscriptVideoUnavailableError ||
+    /video is no longer available/i.test(msg)
+  ) {
+    return { retryWithoutLang: false, reason: 'unavailable' };
+  }
+  if (
+    err instanceof YoutubeTranscriptTooManyRequestError ||
+    /too many requests/i.test(msg)
+  ) {
+    return { retryWithoutLang: false, reason: 'rate_limited' };
+  }
+  if (
+    err instanceof YoutubeTranscriptNotAvailableError ||
+    /No transcripts are available/i.test(msg)
+  ) {
+    return { retryWithoutLang: false, reason: 'empty' };
+  }
+  return { retryWithoutLang: false, reason: 'unexpected' };
+}
 
 const translateRateLimiter = new SlidingWindowRateLimiter(40, 60 * 1000);
 const mediaFetchLimiter = new SlidingWindowRateLimiter(90, 60 * 1000);
@@ -458,26 +511,41 @@ export async function translateBatch(texts: string[]): Promise<string[]> {
   return results.flat();
 }
 
-export async function fetchFullYouTubeSubtitles(videoId: string) {
-  if (!isValidYouTubeVideoId(videoId)) return [];
+async function fetchYouTubeSubtitlesWithReason(videoId: string): Promise<{
+  cues: any[];
+  reason: TranscriptMissingReason | null;
+}> {
+  if (!isValidYouTubeVideoId(videoId)) return { cues: [], reason: 'unavailable' };
   const cached = subCache.get(videoId);
   if (cached) {
-    return cached;
+    return { cues: cached, reason: null };
+  }
+  const missingReason = missingSubCache.get(videoId);
+  if (missingReason) {
+    return { cues: [], reason: missingReason };
   }
 
   let list: any[] = [];
+  let failureReason: TranscriptMissingReason | null = null;
   try {
     list = await YoutubeTranscript.fetchTranscript(videoId, { lang: 'ja' });
-  } catch {
-    try {
-      list = await YoutubeTranscript.fetchTranscript(videoId);
-    } catch (e: any) {
-      console.warn(`[YouTubeSubtitles] Failed fetching transcript for ${videoId}:`, e?.message);
+  } catch (err: unknown) {
+    const classified = classifyTranscriptError(err);
+    if (classified.retryWithoutLang) {
+      try {
+        list = await YoutubeTranscript.fetchTranscript(videoId);
+      } catch (fallbackErr: unknown) {
+        failureReason = classifyTranscriptError(fallbackErr).reason;
+      }
+    } else {
+      failureReason = classified.reason;
     }
   }
 
   if (!list || !list.length) {
-    return [];
+    const resolvedReason = failureReason || 'empty';
+    missingSubCache.set(videoId, resolvedReason);
+    return { cues: [], reason: resolvedReason };
   }
 
   const validItems = list
@@ -515,7 +583,12 @@ export async function fetchFullYouTubeSubtitles(videoId: string) {
   const normalizedCues = normalizeSubtitleCueTimings(cues);
 
   subCache.set(videoId, normalizedCues);
-  return normalizedCues;
+  return { cues: normalizedCues, reason: null };
+}
+
+export async function fetchFullYouTubeSubtitles(videoId: string) {
+  const { cues } = await fetchYouTubeSubtitlesWithReason(videoId);
+  return cues;
 }
 
 export async function fetchAkaiwaSeries(slug: string, ep: number = 1) {
@@ -623,10 +696,14 @@ export async function handleMediaRoutes(
       sendJson(res, 400, { error: 'videoId không hợp lệ.', cues: [] });
       return true;
     }
-    const cues = await fetchFullYouTubeSubtitles(videoId);
+    const { cues, reason } = await fetchYouTubeSubtitlesWithReason(videoId);
     if (!cues || !cues.length) {
       const errorMsg =
-        process.env.VERCEL === '1'
+        reason === 'rate_limited'
+          ? 'YouTube tạm thời giới hạn lấy phụ đề tự động từ máy chủ. Hãy nạp file .SRT/.VTT hoặc chọn phụ đề cộng đồng.'
+          : reason === 'unavailable'
+          ? 'Video YouTube này hiện không khả dụng hoặc không cho phép đọc phụ đề. Hãy nạp file .SRT/.VTT hoặc chọn video khác.'
+          : process.env.VERCEL === '1'
           ? 'Không lấy được phụ đề CC tự động từ YouTube (video không có CC hoặc YouTube chặn IP server cloud Vercel). Hãy nạp file .SRT/.VTT hoặc chọn phụ đề cộng đồng.'
           : 'Video YouTube này không có phụ đề (CC). Hãy nạp file .SRT/.VTT hoặc chọn video khác.';
       sendJson(res, 200, {

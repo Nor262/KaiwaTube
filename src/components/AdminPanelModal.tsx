@@ -88,42 +88,42 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
 
   return (
     <div
-      className="nor-modal-backdrop"
+      className="kt-modal-backdrop"
       role="dialog"
       aria-modal="true"
       aria-labelledby="admin-modal-title"
     >
-      <div className="nor-modal nor-modal--wide">
+      <div className="kt-modal kt-modal--wide">
         {/* Header */}
         <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-[var(--border)]">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <Shield className="w-5 h-5 text-[var(--text)] shrink-0" strokeWidth={1.5} />
+          <div className="flex items-center gap-2 min-w-0">
+            <Shield className="w-4 h-4 text-[var(--muted)] shrink-0" strokeWidth={1.5} />
             <h2
               id="admin-modal-title"
-              className="m-0 text-xl font-light text-[var(--text)] truncate"
+              className="m-0 text-[16px] font-medium text-[var(--text)] truncate"
             >
-              Quản trị Phân quyền & Kiểm duyệt Sub
+              Quản trị phân quyền & kiểm duyệt
             </h2>
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Đóng bảng quản trị"
-            className="nor-icon-btn shrink-0"
+            className="kt-icon-btn kt-icon-btn--ghost w-8 h-8 shrink-0"
           >
             <X className="w-4 h-4" strokeWidth={1.5} />
           </button>
         </div>
 
         {/* Tabs */}
-        <div className="px-5 bg-[var(--surface)]">
-          <div className="tabs border-b-0" role="tablist" aria-label="Mục quản trị">
+        <div className="px-5 bg-[var(--bg)]">
+          <div className="kt-tabs border-b-0" role="tablist" aria-label="Mục quản trị">
             <button
               type="button"
               role="tab"
               aria-selected={tab === 'users'}
               onClick={() => setTab('users')}
-              className="tab"
+              className="kt-tab"
             >
               <Users className="w-4 h-4" strokeWidth={1.5} />
               Phân quyền ({users.length})
@@ -133,7 +133,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
               role="tab"
               aria-selected={tab === 'reports'}
               onClick={() => setTab('reports')}
-              className="tab"
+              className="kt-tab"
             >
               <Flag className="w-4 h-4" strokeWidth={1.5} />
               Báo cáo lỗi ({reports.length})
@@ -144,7 +144,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
         {/* Content */}
         <div className="flex-1 overflow-y-auto p-5 space-y-4 border-t border-[var(--border)]">
           {error && (
-            <div className="notice notice--danger flex items-center gap-2" role="alert">
+            <div className="kt-notice kt-notice--danger flex items-center gap-2" role="alert">
               <AlertCircle className="w-4 h-4 shrink-0" strokeWidth={1.5} />
               <span>{error}</span>
             </div>
@@ -159,7 +159,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                 }}
                 className="flex gap-2 items-end"
               >
-                <div className="field flex-1">
+                <div className="kt-field flex-1">
                   <label htmlFor="admin-user-search" className="sr-only">
                     Tìm theo tên đăng nhập
                   </label>
@@ -168,30 +168,30 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                     type="text"
                     value={query}
                     onChange={(e) => setQuery(e.target.value)}
-                    placeholder="Tìm theo tên đăng nhập..."
-                    className="input"
+                    placeholder="Tìm theo tên đăng nhập"
+                    className="kt-input"
                   />
                 </div>
-                <button type="submit" className="btn shrink-0">
+                <button type="submit" className="kt-btn kt-btn--primary shrink-0">
                   <Search className="w-4 h-4" strokeWidth={1.5} />
                   Tìm
                 </button>
               </form>
 
               {loading ? (
-                <div className="empty py-10">
-                  <Loader2 className="w-6 h-6 animate-spin text-[var(--text)]" strokeWidth={1.5} />
-                  <p className="osd" role="status">
+                <div className="kt-empty py-10">
+                  <Loader2 className="w-5 h-5 animate-spin text-[var(--muted)]" strokeWidth={1.5} />
+                  <p className="m-0 text-[12px] text-[var(--muted)]" role="status">
                     Đang tải…
                   </p>
                 </div>
               ) : users.length === 0 ? (
-                <div className="empty py-10">
-                  <p className="text-sm">Không tìm thấy tài khoản phù hợp.</p>
+                <div className="kt-empty py-10">
+                  <p className="m-0 text-[13px]">Không tìm thấy tài khoản phù hợp.</p>
                 </div>
               ) : (
-                <div className="table-wrap">
-                  <table className="table">
+                <div className="kt-table-wrap">
+                  <table className="kt-table">
                     <thead>
                       <tr>
                         <th>Tài khoản</th>
@@ -204,11 +204,11 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                         <tr key={u.id}>
                           <td>
                             <div className="font-medium text-[var(--text)]">{u.displayName}</div>
-                            <div className="text-xs text-[var(--muted)] font-mono">
+                            <div className="text-[12px] text-[var(--muted)] font-mono">
                               @{u.username}
                             </div>
                           </td>
-                          <td className="text-xs text-[var(--muted)]">
+                          <td className="text-[12px] text-[var(--muted)]">
                             {u.role === 'admin'
                               ? 'Toàn quyền hệ thống'
                               : u.role === 'contributor'
@@ -220,7 +220,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                               aria-label={`Phân quyền cho ${u.username}`}
                               value={u.role}
                               onChange={(e) => handleChangeRole(u, e.target.value as UserRole)}
-                              className="input text-xs min-w-[180px]"
+                              className="kt-input text-[12px] min-w-[180px]"
                             >
                               <option value="user">Thành viên (User)</option>
                               <option value="contributor">Cộng tác viên (Contributor)</option>
@@ -239,44 +239,44 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
           {tab === 'reports' && (
             <>
               {loading ? (
-                <div className="empty py-10">
-                  <Loader2 className="w-6 h-6 animate-spin text-[var(--text)]" strokeWidth={1.5} />
-                  <p className="osd" role="status">
+                <div className="kt-empty py-10">
+                  <Loader2 className="w-5 h-5 animate-spin text-[var(--muted)]" strokeWidth={1.5} />
+                  <p className="m-0 text-[12px] text-[var(--muted)]" role="status">
                     Đang tải…
                   </p>
                 </div>
               ) : reports.length === 0 ? (
-                <div className="empty py-10">
-                  <p className="text-sm">Chưa có báo cáo phụ đề lỗi nào.</p>
+                <div className="kt-empty py-10">
+                  <p className="m-0 text-[13px]">Chưa có báo cáo phụ đề lỗi nào.</p>
                 </div>
               ) : (
                 <div className="space-y-3">
                   {reports.map((rep) => (
                     <div
                       key={rep.id}
-                      className="p-4 bg-[var(--surface)] border border-[var(--border)] flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                      className="p-4 rounded-[12px] bg-[var(--bg)] border border-[var(--border)] flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                     >
                       <div className="space-y-1 min-w-0 flex-1">
                         <div className="flex items-center gap-2 flex-wrap">
-                          <span className="text-sm font-medium text-[var(--text)]">
+                          <span className="text-[14px] font-medium text-[var(--text)]">
                             {rep.sub_title}
                           </span>
-                          <span className="nor-timecode">{rep.video_id}</span>
+                          <span className="kt-timecode kt-timecode--surface">{rep.video_id}</span>
                         </div>
-                        <div className="text-xs text-[var(--warn)]">Lý do: {rep.reason}</div>
-                        <div className="text-xs text-[var(--muted)]">
+                        <div className="text-[12px] text-[var(--warn)]">Lý do: {rep.reason}</div>
+                        <div className="text-[12px] text-[var(--muted)]">
                           Người báo cáo: @{rep.reporter_username} · Tác giả sub: {rep.author_name}
                         </div>
                       </div>
 
-                      <div className="row shrink-0">
+                      <div className="flex items-center gap-2 shrink-0">
                         <button
                           type="button"
                           onClick={() => {
                             onOpenVideoId(rep.video_id);
                             onClose();
                           }}
-                          className="btn"
+                          className="kt-btn kt-btn--sm"
                         >
                           <ExternalLink className="w-3.5 h-3.5" strokeWidth={1.5} />
                           Mở video
@@ -284,7 +284,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                         <button
                           type="button"
                           onClick={() => handleDeleteSub(rep.community_sub_id)}
-                          className="btn btn--danger"
+                          className="kt-btn kt-btn--danger kt-btn--sm"
                         >
                           <Trash2 className="w-3.5 h-3.5" strokeWidth={1.5} />
                           Xóa Sub

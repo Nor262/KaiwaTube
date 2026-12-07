@@ -1,5 +1,5 @@
 import React from 'react';
-import { Link as LinkIcon, Sparkles, Trash2 } from 'lucide-react';
+import { BookOpen, Link as LinkIcon, Trash2 } from 'lucide-react';
 import { SubtitleCue } from '../types';
 import { InteractiveJapaneseText } from './InteractiveJapaneseText';
 
@@ -45,11 +45,11 @@ export const TranscriptCueCard: React.FC<TranscriptCueCardProps> = React.memo(
         onClick={() => {
           if (!editMode) onJumpToCue(cue);
         }}
-        // No CSS transition here so the REC border and "ĐANG PHÁT" switch atomically in the exact same frame
-        className={`p-3 border ${editMode ? '' : 'cursor-pointer'} ${
+        // Instant state swap so active cue highlights cleanly on frame sync
+        className={`p-3 rounded-[10px] border ${editMode ? '' : 'cursor-pointer'} ${
           isActive
-            ? 'bg-[var(--surface)] border-[var(--rec)]'
-            : 'bg-[var(--bg)] border-[var(--border)] hover:border-[var(--border-strong)] hover:bg-[var(--surface)]'
+            ? 'bg-[var(--accent-soft)] border-[var(--accent-border)]'
+            : 'bg-[var(--surface)] border-[var(--border)] hover:border-[var(--border-strong)] hover:bg-[var(--surface-raised)]/60'
         }`}
         title={
           editMode
@@ -57,9 +57,9 @@ export const TranscriptCueCard: React.FC<TranscriptCueCardProps> = React.memo(
             : 'Bấm vào khung này để tua video đến câu thoại'
         }
       >
-        <div className="flex items-start justify-between gap-2">
+        <div className="flex items-start justify-between gap-2.5">
           <div className="flex-1 min-w-0">
-            <div className="flex items-center justify-between gap-2 mb-2">
+            <div className="flex items-center justify-between gap-2 mb-1.5">
               <div className="flex items-center gap-2 flex-wrap">
                 <button
                   type="button"
@@ -68,12 +68,19 @@ export const TranscriptCueCard: React.FC<TranscriptCueCardProps> = React.memo(
                     onJumpToCue(cue);
                   }}
                   aria-label={`Tua video đến ${timeLabel}`}
-                  className="nor-timecode border border-[var(--border-strong)] cursor-pointer hover:opacity-85"
+                  className={`kt-timecode cursor-pointer border-0 ${
+                    isActive
+                      ? 'bg-[var(--accent)] text-white'
+                      : 'kt-timecode--surface hover:bg-[var(--surface-hover)]'
+                  }`}
                 >
                   {timeLabel}
                 </button>
                 {isActive && (
-                  <span className="osd rec text-[var(--text)]">Đang phát</span>
+                  <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[var(--accent)]">
+                    <span className="kt-live-dot" aria-hidden="true" />
+                    Đang phát
+                  </span>
                 )}
               </div>
 
@@ -86,7 +93,7 @@ export const TranscriptCueCard: React.FC<TranscriptCueCardProps> = React.memo(
                         e.stopPropagation();
                         onMergeBelow(cueIdx);
                       }}
-                      className="btn min-h-[36px] py-1 px-2 text-sm"
+                      className="kt-btn kt-btn--sm"
                       title="Gộp câu này với câu tiếp theo"
                     >
                       <LinkIcon className="w-3.5 h-3.5" strokeWidth={1.5} />
@@ -100,7 +107,7 @@ export const TranscriptCueCard: React.FC<TranscriptCueCardProps> = React.memo(
                       onDeleteLine(cueIdx);
                     }}
                     aria-label="Xóa dòng phụ đề này"
-                    className="nor-icon-btn min-w-[36px] min-h-[36px] border-[var(--danger)] text-[var(--danger)] hover:bg-[var(--danger)] hover:text-[var(--bg)]"
+                    className="kt-icon-btn w-8 h-8 border-[var(--danger)]/35 text-[var(--danger)] hover:bg-[var(--danger)] hover:text-white"
                     title="Xóa dòng này"
                   >
                     <Trash2 className="w-3.5 h-3.5" strokeWidth={1.5} />
@@ -111,19 +118,20 @@ export const TranscriptCueCard: React.FC<TranscriptCueCardProps> = React.memo(
 
             {editMode ? (
               <div className="space-y-2">
-                <div className="field">
+                <div className="kt-field">
                   <label htmlFor={`cue-ja-${cue.id}`} className="sr-only">
                     Lời thoại tiếng Nhật
                   </label>
                   <input
                     id={`cue-ja-${cue.id}`}
+                    lang="ja"
                     type="text"
                     value={cue.ja}
                     onChange={(e) => onUpdateField(cueIdx, 'ja', e.target.value)}
-                    className="input text-sm font-medium"
+                    className="kt-input kt-jp text-[14px] font-medium"
                   />
                 </div>
-                <div className="field">
+                <div className="kt-field">
                   <label htmlFor={`cue-vi-${cue.id}`} className="sr-only">
                     Nghĩa tiếng Việt
                   </label>
@@ -132,14 +140,17 @@ export const TranscriptCueCard: React.FC<TranscriptCueCardProps> = React.memo(
                     type="text"
                     value={cue.vi || ''}
                     onChange={(e) => onUpdateField(cueIdx, 'vi', e.target.value)}
-                    placeholder="Nghĩa tiếng Việt..."
-                    className="input text-xs"
+                    placeholder="Nghĩa tiếng Việt"
+                    className="kt-input text-[12px]"
                   />
                 </div>
               </div>
             ) : (
               <>
-                <div className="text-sm font-normal text-[var(--text)] leading-relaxed">
+                <div
+                  lang="ja"
+                  className="kt-jp text-[15px] font-medium text-[var(--text)]"
+                >
                   <InteractiveJapaneseText
                     text={cue.ja}
                     apiKey={apiKey}
@@ -149,7 +160,7 @@ export const TranscriptCueCard: React.FC<TranscriptCueCardProps> = React.memo(
                 </div>
 
                 {cue.vi && (
-                  <div className="text-xs text-[var(--muted)] mt-1.5 leading-normal">
+                  <div className="text-[13px] text-[var(--text-secondary)] mt-1 leading-[1.45]">
                     {cue.vi}
                   </div>
                 )}
@@ -164,11 +175,11 @@ export const TranscriptCueCard: React.FC<TranscriptCueCardProps> = React.memo(
                 e.stopPropagation();
                 onAnalyzeCue(cue);
               }}
-              aria-label="AI Giải thích ngữ pháp và bộ thủ câu này"
-              title="AI Giải thích ngữ pháp & bộ thủ câu này"
-              className="nor-icon-btn shrink-0"
+              aria-label="Giải thích ngữ pháp và bộ thủ câu này"
+              title="Giải thích ngữ pháp & bộ thủ câu này"
+              className="kt-icon-btn kt-icon-btn--ghost w-8 h-8 shrink-0 text-[var(--muted)] hover:text-[var(--text)]"
             >
-              <Sparkles className="w-4 h-4" strokeWidth={1.5} />
+              <BookOpen className="w-4 h-4" strokeWidth={1.5} />
             </button>
           )}
         </div>
