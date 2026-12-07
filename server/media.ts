@@ -656,9 +656,9 @@ export async function fetchYouTubeSubtitlesWithReason(
 
   const candidateLangCodes: Array<string | undefined> = [];
   if (requestedLearnLang === 'zh') {
-    candidateLangCodes.push('zh-Hans', 'zh-Hant', 'zh-CN', 'zh-TW', 'zh', undefined);
+    candidateLangCodes.push('zh-Hans', 'zh-Hant', 'zh-CN', 'zh-TW', 'zh');
   } else if (requestedLearnLang) {
-    candidateLangCodes.push(requestedLearnLang, undefined);
+    candidateLangCodes.push(requestedLearnLang);
   } else {
     const ordered: LearnLang[] = preferredAutoLang
       ? [preferredAutoLang, ...(['ja', 'en', 'ko', 'zh'] as LearnLang[]).filter((l) => l !== preferredAutoLang)]
@@ -863,11 +863,14 @@ export async function handleMediaRoutes(
     }
     const { cues, detectedLang, targetLang, reason } = await fetchYouTubeSubtitlesWithReason(videoId, sl, tl, hint);
     if (!cues || !cues.length) {
+      const requestedLangName = isValidLearnLang(sl) ? sl.toUpperCase() : '';
       const errorMsg =
         reason === 'rate_limited'
           ? 'YouTube tạm thời giới hạn lấy phụ đề tự động từ máy chủ. Hãy nạp file .SRT/.VTT hoặc chọn phụ đề cộng đồng.'
           : reason === 'unavailable'
           ? 'Video YouTube này hiện không khả dụng hoặc không cho phép đọc phụ đề. Hãy nạp file .SRT/.VTT hoặc chọn video khác.'
+          : requestedLangName
+          ? `Video này không có phụ đề CC tiếng ${requestedLangName} trên YouTube. Hãy chọn ngôn ngữ khác hoặc nạp file .SRT/.VTT.`
           : process.env.VERCEL === '1'
           ? 'Không lấy được phụ đề CC tự động từ YouTube (video không có CC hoặc YouTube chặn IP server cloud Vercel). Hãy nạp file .SRT/.VTT hoặc chọn phụ đề cộng đồng.'
           : 'Video YouTube này không có phụ đề (CC). Hãy nạp file .SRT/.VTT hoặc chọn video khác.';
