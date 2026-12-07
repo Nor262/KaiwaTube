@@ -179,51 +179,6 @@ export const HomeFeedView: React.FC<HomeFeedViewProps> = ({
           )}
         </div>
 
-        {/* Recent Watch History */}
-        {recentItems.length > 0 && topic === 'all' && (
-          <section className="space-y-4">
-            <div className="flex items-center justify-between gap-3 flex-wrap">
-              <div>
-                <h3 className="m-0">{t('homeRecentTitle')}</h3>
-              </div>
-              <button type="button" onClick={onClearRecent} className="kt-btn kt-btn--sm">
-                <Trash2 className="w-4 h-4" strokeWidth={1.5} />
-                {t('homeClearRecent')}
-              </button>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              {recentItems.slice(0, 4).map((item) => (
-                <button
-                  key={`${item.listId || ''}-${item.videoId}`}
-                  type="button"
-                  onClick={() => onOpenRecent(item)}
-                  className="flex items-center gap-3 p-3 bg-[var(--surface)] border border-[var(--border)] hover:border-[var(--border-strong)] text-left transition-colors cursor-pointer min-w-0"
-                >
-                  <img
-                    src={item.thumbnail || `https://i.ytimg.com/vi/${item.videoId}/mqdefault.jpg`}
-                    alt={item.title}
-                    className="w-24 aspect-video object-cover shrink-0 bg-[var(--noir)] border border-[var(--border)]"
-                  />
-                  <div className="min-w-0 flex-1">
-                    <div className="font-sans text-sm font-medium text-[var(--text)] line-clamp-2 leading-snug">
-                      {item.title}
-                    </div>
-                    <div className="text-xs text-[var(--muted)] mt-1 truncate tabular-nums">
-                      {item.author || 'YouTube'}
-                      {item.lastTime && item.lastTime > 5
-                        ? ` · ${Math.floor(item.lastTime / 60)}:${String(
-                            Math.floor(item.lastTime % 60)
-                          ).padStart(2, '0')}`
-                        : ''}
-                    </div>
-                  </div>
-                </button>
-              ))}
-            </div>
-          </section>
-        )}
-
         {errorMsg && (
           <div
             className="kt-notice kt-notice--danger flex flex-wrap items-center justify-between gap-3"
