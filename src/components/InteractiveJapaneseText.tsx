@@ -69,11 +69,13 @@ export const InteractiveJapaneseText: React.FC<InteractiveJapaneseTextProps> = R
       x: number;
       y: number;
       placeBelow: boolean;
+      maxHeight: number;
     } | null>(null);
     const [isPinned, setIsPinned] = useState(false);
     const [mnemonicLoadingChar, setMnemonicLoadingChar] = useState<string | null>(null);
     const [mnemonicError, setMnemonicError] = useState<string | null>(null);
 
+    const instanceIdRef = useRef(`kt-popup-${Math.random().toString(36).slice(2, 10)}`);
     const hoverTimerRef = useRef<any>(null);
     const leaveTimerRef = useRef<any>(null);
     const isPinnedRef = useRef(false);
@@ -103,8 +105,18 @@ export const InteractiveJapaneseText: React.FC<InteractiveJapaneseTextProps> = R
           }
         }
       };
+      const handleOtherPopupOpen = (e: Event) => {
+        const custom = e as CustomEvent<{ id?: string }>;
+        if (custom.detail?.id && custom.detail.id !== instanceIdRef.current) {
+          closePopup();
+        }
+      };
       window.addEventListener('mousedown', handleOutsideClick);
-      return () => window.removeEventListener('mousedown', handleOutsideClick);
+      window.addEventListener('kaiwatube:kanji-popup-open', handleOtherPopupOpen);
+      return () => {
+        window.removeEventListener('mousedown', handleOutsideClick);
+        window.removeEventListener('kaiwatube:kanji-popup-open', handleOtherPopupOpen);
+      };
     }, [closePopup]);
 
     const tokens: MultiLangToken[] = React.useMemo(() => {
@@ -113,9 +125,10 @@ export const InteractiveJapaneseText: React.FC<InteractiveJapaneseTextProps> = R
     }, [text, sourceLang]);
 
     const calcPosition = (rect: DOMRect) => {
-      const tooltipWidth = 340;
-      const estimatedHeight = 290;
+      const tooltipWidth = 352;
       const padding = 16;
+      const headerSafeTop = 68;
+      const preferredHeight = 420;
 
       let x = rect.left + rect.width / 2;
       if (x + tooltipWidth / 2 > window.innerWidth - padding) {
@@ -125,10 +138,14 @@ export const InteractiveJapaneseText: React.FC<InteractiveJapaneseTextProps> = R
         x = tooltipWidth / 2 + padding;
       }
 
-      const placeBelow = rect.top < estimatedHeight + 40;
+      const spaceAbove = Math.max(0, rect.top - headerSafeTop - 8);
+      const spaceBelow = Math.max(0, window.innerHeight - rect.bottom - padding - 8);
+      const placeBelow = spaceAbove < preferredHeight && spaceBelow > spaceAbove;
+      const availableHeight = placeBelow ? spaceBelow : spaceAbove;
+      const maxHeight = Math.max(200, Math.min(480, Math.floor(availableHeight)));
       const y = placeBelow ? rect.bottom + 8 : rect.top - 8;
 
-      return { x, y, placeBelow };
+      return { x, y, placeBelow, maxHeight };
     };
 
     const loadTokenData = async (rawWord: string, rect: DOMRect, pin: boolean) => {
@@ -137,6 +154,12 @@ export const InteractiveJapaneseText: React.FC<InteractiveJapaneseTextProps> = R
 
       clearTimeout(hoverTimerRef.current);
       clearTimeout(leaveTimerRef.current);
+
+      window.dispatchEvent(
+        new CustomEvent('kaiwatube:kanji-popup-open', {
+          detail: { id: instanceIdRef.current },
+        })
+      );
 
       const pos = calcPosition(rect);
       setPopupPos(pos);
@@ -242,7 +265,7 @@ export const InteractiveJapaneseText: React.FC<InteractiveJapaneseTextProps> = R
     };
 
     return (
-      <span className={`inline relative ${className}`}>
+      <span lang="ja" className={`inline relative ${className}`}>
         {tokens.map((token, idx) => {
           if (token.isPunct) {
             return (
@@ -260,11 +283,11 @@ export const InteractiveJapaneseText: React.FC<InteractiveJapaneseTextProps> = R
               onClick={(e) => handleClickToken(token, e)}
               onMouseEnter={(e) => handleMouseEnter(token, e)}
               onMouseLeave={handleMouseLeave}
-              className={`interactive-token-btn nor-token ${
+              className={`interactive-token-btn kt-token ${
                 isTokenActive
-                  ? 'nor-token--active'
+                  ? 'kt-token--active'
                   : token.hasHanzi
-                  ? 'nor-token--kanji'
+                  ? 'kt-token--kanji'
                   : ''
               }`}
               title={t('btnPin')}
@@ -286,10 +309,13 @@ export const InteractiveJapaneseText: React.FC<InteractiveJapaneseTextProps> = R
         {/* Floating Dictionary + Kanji Decomposition & Mnemonic Popup */}
         {popupPos && (hoverData || loadingToken) && (
           <div
+            lang="vi"
             style={{
               position: 'fixed',
               left: `${popupPos.x}px`,
               top: `${popupPos.y}px`,
+              maxHeight: `${popupPos.maxHeight}px`,
+              overflowY: 'auto',
               transform: popupPos.placeBelow
                 ? 'translate(-50%, 0)'
                 : 'translate(-50%, -100%)',
@@ -298,12 +324,12 @@ export const InteractiveJapaneseText: React.FC<InteractiveJapaneseTextProps> = R
             onClick={(e) => e.stopPropagation()}
             onMouseEnter={handlePopupMouseEnter}
             onMouseLeave={handlePopupMouseLeave}
-            className="interactive-kanji-popup nor-popup pointer-events-auto"
+            className="interactive-kanji-popup kt-popup pointer-events-auto"
           >
             {loadingToken && !hoverData ? (
               <div className="flex items-center justify-center gap-2 py-4">
-                <Loader2 className="w-4 h-4 animate-spin text-[var(--text)]" strokeWidth={1.5} />
-                <span className="osd" role="status">
+                <Loader2 className="w-4 h-4 animate-spin text-[var(--muted)]" strokeWidth={1.5} />
+                <span className="text-[12px] text-[var(--muted)]" role="status">
                   Đang tra “{loadingToken}”…
                 </span>
               </div>
@@ -313,14 +339,11 @@ export const InteractiveJapaneseText: React.FC<InteractiveJapaneseTextProps> = R
                 <div className="border-b border-[var(--border)] pb-2.5 flex items-start justify-between gap-2">
                   <div className="flex-1 min-w-0">
                     <div className="flex items-baseline gap-2 flex-wrap">
-                      <span
-                        className="text-xl text-[var(--text)] tracking-wide"
-                        style={{ fontFamily: 'var(--font-serif)', fontWeight: 400 }}
-                      >
+                      <span lang="ja" className="kt-jp text-[20px] font-medium text-[var(--text)]">
                         {hoverData.wordInfo?.word || activeToken}
                       </span>
                       {(hoverData.wordInfo?.ipa || hoverData.wordInfo?.reading) && (
-                        <span className="text-xs font-mono text-[var(--muted)] bg-[var(--surface)] px-1.5 py-0.5 border border-[var(--border)]">
+                        <span className="text-[12px] font-mono text-[var(--grammar)] bg-[var(--grammar-soft)] px-2 py-0.5 rounded-[6px]">
                           {hoverData.wordInfo.ipa || hoverData.wordInfo.reading}
                         </span>
                       )}
@@ -342,16 +365,16 @@ export const InteractiveJapaneseText: React.FC<InteractiveJapaneseTextProps> = R
                     </div>
 
                     {hoverData.wordInfo?.meanings?.[0] ? (
-                      <div className="text-xs text-[var(--text)] font-medium leading-snug mt-1.5">
+                      <div className="text-[13px] text-[var(--text)] leading-[1.45] mt-1.5">
                         {hoverData.wordInfo.meanings[0].kind && (
-                          <span className="osd text-xs text-[var(--muted)] mr-1.5">
+                          <span className="text-[11px] text-[var(--muted)] mr-1.5">
                             ({hoverData.wordInfo.meanings[0].kind})
                           </span>
                         )}
                         {hoverData.wordInfo.meanings[0].mean}
                       </div>
                     ) : (
-                      <div className="text-xs text-[var(--muted)] italic mt-1">
+                      <div className="text-[12px] text-[var(--muted)] mt-1">
                         Nghĩa từ ghép được suy luận qua các chữ Hán bên dưới.
                       </div>
                     )}
@@ -360,21 +383,21 @@ export const InteractiveJapaneseText: React.FC<InteractiveJapaneseTextProps> = R
                   <div className="flex items-center gap-1.5 shrink-0">
                     {isPinned ? (
                       <>
-                        <span className="tag">
-                          <Pin className="w-3 h-3" strokeWidth={1.5} /> Đã ghim
+                        <span className="kt-badge kt-badge--kanji">
+                          <Pin className="w-3 h-3" strokeWidth={1.5} /> Ghim
                         </span>
                         <button
                           type="button"
                           onClick={closePopup}
                           aria-label="Đóng bảng tra từ"
                           title="Đóng (Bỏ ghim)"
-                          className="nor-icon-btn min-w-[36px] min-h-[36px]"
+                          className="kt-icon-btn kt-icon-btn--ghost w-8 h-8"
                         >
                           <X className="w-4 h-4" strokeWidth={1.5} />
                         </button>
                       </>
                     ) : (
-                      <span className="osd text-xs flex items-center gap-1">
+                      <span className="text-[11px] text-[var(--muted)] flex items-center gap-1">
                         <Pin className="w-3 h-3" strokeWidth={1.5} /> Bấm ghim
                       </span>
                     )}
@@ -382,10 +405,10 @@ export const InteractiveJapaneseText: React.FC<InteractiveJapaneseTextProps> = R
                 </div>
 
                 {hoverData.wordInfo?.meanings && hoverData.wordInfo.meanings.length > 1 && (
-                  <div className="space-y-1 max-h-20 overflow-y-auto text-xs text-[var(--muted)] bg-[var(--surface)] p-2 border border-[var(--border)]">
+                  <div className="space-y-1 max-h-20 overflow-y-auto text-[12px] text-[var(--text-secondary)] bg-[var(--bg)] p-2.5 rounded-[8px] border border-[var(--border)]">
                     {hoverData.wordInfo.meanings.slice(1, 3).map((m, mIdx) => (
-                      <div key={mIdx} className="leading-snug">
-                        <strong className="text-[var(--text)]">{mIdx + 2}. </strong>
+                      <div key={mIdx} className="leading-[1.4]">
+                        <span className="font-medium text-[var(--text)]">{mIdx + 2}. </span>
                         {m.mean}
                       </div>
                     ))}
@@ -396,14 +419,14 @@ export const InteractiveJapaneseText: React.FC<InteractiveJapaneseTextProps> = R
                 {hoverData.kanjiList.length > 0 && (
                   <div className="space-y-2 pt-1 border-t border-[var(--border)]">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="osd text-sm text-[var(--text)]">
+                      <span className="text-[12px] font-medium text-[var(--text)]">
                         Từng chữ Hán ({hoverData.kanjiList.length})
                       </span>
                       <span className="text-[11px] text-[var(--muted)]">Chiết tự & mẹo nhớ</span>
                     </div>
 
                     {mnemonicError && (
-                      <div className="notice notice--warn text-xs py-1.5 px-2" role="alert">
+                      <div className="kt-notice kt-notice--warn text-[12px] py-1.5 px-2.5" role="alert">
                         {mnemonicError}
                       </div>
                     )}
@@ -417,13 +440,13 @@ export const InteractiveJapaneseText: React.FC<InteractiveJapaneseTextProps> = R
                         return (
                           <div
                             key={kIdx}
-                            className="p-2.5 bg-[var(--surface)] border border-[var(--border)] space-y-2"
+                            className="p-2.5 rounded-[10px] bg-[var(--bg)] border border-[var(--border)] space-y-2"
                           >
                             <div className="flex items-start gap-2.5">
-                              <div className="min-w-10 min-h-10 px-1.5 py-0.5 bg-[var(--bg)] border border-[var(--border-strong)] flex flex-col items-center justify-center shrink-0 overflow-hidden">
+                              <div className="min-w-10 min-h-10 px-1.5 py-0.5 rounded-[8px] bg-[var(--kanji-soft)] border border-[var(--kanji-underline)] flex flex-col items-center justify-center shrink-0 overflow-hidden">
                                 <span
-                                  className="text-lg text-[var(--text)] leading-tight whitespace-nowrap"
-                                  style={{ fontFamily: 'var(--font-serif)', fontWeight: 400 }}
+                                  lang="ja"
+                                  className="kt-jp text-[18px] font-medium text-[var(--kanji)] leading-tight whitespace-nowrap"
                                 >
                                   {k.kanji}
                                 </span>
@@ -436,23 +459,23 @@ export const InteractiveJapaneseText: React.FC<InteractiveJapaneseTextProps> = R
 
                               <div className="flex-1 min-w-0">
                                 <div className="flex items-center justify-between gap-2">
-                                  <span className="text-xs font-medium text-[var(--text)] uppercase tracking-wide">
+                                  <span className="text-[13px] font-medium text-[var(--kanji)]">
                                     {k.hanViet}
                                   </span>
-                                  {k.jlpt && <span className="tag text-xs">{k.jlpt}</span>}
+                                  {k.jlpt && <span className="kt-badge kt-badge--grammar font-mono text-[11px]">{k.jlpt}</span>}
                                 </div>
-                                <div className="text-xs text-[var(--text)] leading-snug mt-0.5 line-clamp-2">
+                                <div className="text-[12px] text-[var(--text-secondary)] leading-[1.4] mt-0.5 line-clamp-2">
                                   {k.meaning}
                                 </div>
                                 <div className="text-[11px] text-[var(--muted)] flex flex-wrap gap-2 mt-0.5">
                                   {k.on && (
-                                    <span>
-                                      <strong className="text-[var(--text)]">On:</strong> {k.on}
+                                    <span lang="ja" className="kt-jp">
+                                      <span className="font-sans font-medium text-[var(--text)]">On:</span> {k.on}
                                     </span>
                                   )}
                                   {k.kun && (
-                                    <span>
-                                      <strong className="text-[var(--text)]">Kun:</strong> {k.kun}
+                                    <span lang="ja" className="kt-jp">
+                                      <span className="font-sans font-medium text-[var(--text)]">Kun:</span> {k.kun}
                                     </span>
                                   )}
                                 </div>
@@ -460,19 +483,17 @@ export const InteractiveJapaneseText: React.FC<InteractiveJapaneseTextProps> = R
                             </div>
 
                             {(k.decomposition || freeRadicals) && (
-                              <div className="text-[11px] text-[var(--text)] bg-[var(--bg)] px-2 py-1.5 border border-[var(--border)] flex items-start gap-1.5">
-                                <Puzzle
-                                  className="w-3.5 h-3.5 text-[var(--muted)] shrink-0 mt-0.5"
-                                  strokeWidth={1.5}
-                                />
+                              <div className="text-[11px] text-[var(--text-secondary)] bg-[var(--surface)] px-2.5 py-1.5 rounded-[8px] border border-[var(--border)] flex items-start gap-1.5">
+                                <Puzzle className="w-3.5 h-3.5 text-[var(--muted)] shrink-0 mt-0.5" strokeWidth={1.5} />
                                 <span>
-                                  <strong>Chiết tự:</strong> {k.decomposition || freeRadicals}
+                                  <span className="font-medium text-[var(--text)]">Chiết tự:</span>{' '}
+                                  {k.decomposition || freeRadicals}
                                 </span>
                               </div>
                             )}
 
                             {k.mnemonic ? (
-                              <div className="notice notice--ok text-[11px] py-1.5 px-2 flex items-start gap-1.5 leading-snug">
+                              <div className="kt-notice kt-notice--ok text-[11px] py-1.5 px-2.5 flex items-start gap-1.5 leading-[1.45]">
                                 <Lightbulb className="w-3.5 h-3.5 shrink-0 mt-0.5" strokeWidth={1.5} />
                                 <span>{k.mnemonic}</span>
                               </div>
@@ -481,16 +502,16 @@ export const InteractiveJapaneseText: React.FC<InteractiveJapaneseTextProps> = R
                                 type="button"
                                 onClick={() => handleLoadKanjiMnemonic(k)}
                                 disabled={mnemonicLoadingChar === k.kanji}
-                                className="btn w-full min-h-[36px] py-1 px-2 text-sm"
+                                className="kt-btn kt-btn--sm w-full"
                               >
                                 {mnemonicLoadingChar === k.kanji ? (
                                   <>
                                     <Loader2 className="w-3.5 h-3.5 animate-spin" strokeWidth={1.5} />
-                                    Đang tạo mẹo nhớ...
+                                    Đang tạo mẹo nhớ…
                                   </>
                                 ) : (
                                   <>
-                                    <Lightbulb className="w-3.5 h-3.5" strokeWidth={1.5} />
+                                    <Lightbulb className="w-3.5 h-3.5 text-[var(--kanji)]" strokeWidth={1.5} />
                                     Tạo mẹo nhớ 1 dòng
                                   </>
                                 )}
@@ -504,7 +525,7 @@ export const InteractiveJapaneseText: React.FC<InteractiveJapaneseTextProps> = R
                 )}
 
                 {!hoverData.wordInfo && hoverData.kanjiList.length === 0 && (
-                  <div className="text-xs text-[var(--muted)] text-center py-2">
+                  <div className="text-[12px] text-[var(--muted)] text-center py-2">
                     Không tìm thấy từ này trong từ điển.
                   </div>
                 )}

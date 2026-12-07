@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import {
   GraduationCap,
-  Sparkles,
+  SlidersHorizontal,
   Loader2,
   AlertCircle,
   EyeOff,
@@ -45,59 +45,67 @@ export const AnalysisTabPanel: React.FC<AnalysisTabPanelProps> = ({
     <div className="space-y-5">
       <div className="flex items-center justify-between gap-2 pb-3 border-b border-[var(--border)] flex-wrap">
         <div className="flex items-center gap-2">
-          <GraduationCap className="w-4 h-4 text-[var(--text)]" strokeWidth={1.5} />
-          <span className="osd text-[var(--text)]">Phân tích ngữ pháp & bộ thủ</span>
+          <GraduationCap className="w-4 h-4 text-[var(--grammar)]" strokeWidth={1.5} />
+          <span className="text-[14px] font-medium text-[var(--text)]">
+            Phân tích ngữ pháp & bộ thủ
+          </span>
         </div>
         <button
           type="button"
           onClick={onOpenSettings}
-          className="btn min-h-[36px] py-1 px-2.5 text-sm"
+          className="kt-btn kt-btn--sm font-mono text-[12px]"
           title="Bấm để đổi model Gemini trong Cài đặt"
         >
-          <Sparkles className="w-3.5 h-3.5" strokeWidth={1.5} />
+          <SlidersHorizontal className="w-3.5 h-3.5 text-[var(--muted)]" strokeWidth={1.5} />
           <span>{geminiModel}</span>
         </button>
       </div>
 
       {analyzing ? (
-        <div className="empty py-12">
-          <Loader2 className="w-6 h-6 animate-spin text-[var(--text)]" strokeWidth={1.5} />
-          <p className="osd" role="status">
-            Đang phân tích…
+        <div className="kt-empty py-12">
+          <Loader2 className="w-5 h-5 animate-spin text-[var(--muted)]" strokeWidth={1.5} />
+          <p className="m-0 text-[14px] font-medium text-[var(--text)]" role="status">
+            Đang phân tích câu thoại…
           </p>
-          <p className="text-xs text-[var(--muted)]">
-            Gemini đang phân tích ngữ pháp, chia thể, chiết tự bộ thủ và mẹo nhớ Kanji.
+          <p className="m-0 text-[12px] text-[var(--muted)] max-w-xs">
+            Đang tổng hợp cấu trúc ngữ pháp, chia thể, chiết tự bộ thủ và mẹo nhớ Kanji.
           </p>
         </div>
       ) : analysisError ? (
-        <div className="notice notice--danger space-y-3" role="alert">
+        <div className="kt-notice kt-notice--danger space-y-3" role="alert">
           <div className="font-medium flex items-center gap-2">
             <AlertCircle className="w-4 h-4 shrink-0" strokeWidth={1.5} />
             <span>Chưa thể hoàn tất phân tích</span>
           </div>
-          <div className="text-sm">{analysisError}</div>
-          <div className="row pt-1">
+          <div className="text-[13px]">{analysisError}</div>
+          <div className="flex flex-wrap items-center gap-2 pt-1">
             {onRetry && (
-              <button type="button" onClick={onRetry} className="btn">
+              <button type="button" onClick={onRetry} className="kt-btn kt-btn--sm">
                 <RotateCcw className="w-3.5 h-3.5" strokeWidth={1.5} />
-                Thử phân tích lại
+                Thử lại
               </button>
             )}
-            <button type="button" onClick={onOpenSettings} className="btn btn--primary">
-              Mở Cài đặt API Key
+            <button
+              type="button"
+              onClick={onOpenSettings}
+              className="kt-btn kt-btn--primary kt-btn--sm"
+            >
+              Mở cài đặt API Key
             </button>
           </div>
         </div>
       ) : analysis ? (
         <div className="space-y-6">
           {/* Sentence Overview */}
-          <section className="p-4 bg-[var(--surface)] border border-[var(--border-strong)] space-y-3">
+          <section className="p-4 rounded-[12px] bg-[var(--surface)] border border-[var(--border)] space-y-3">
             <div className="flex items-center justify-between gap-2 flex-wrap">
-              <span className="text-xs text-[var(--muted)] font-mono">{analysis.reading}</span>
-              {analysis.jlptLevel && <span className="tag">{analysis.jlptLevel}</span>}
+              <span className="text-[12px] text-[var(--grammar)] font-mono">{analysis.reading}</span>
+              {analysis.jlptLevel && (
+                <span className="kt-badge kt-badge--grammar font-mono">{analysis.jlptLevel}</span>
+              )}
             </div>
 
-            <div className="text-lg font-medium text-[var(--text)] leading-snug">
+            <div lang="ja" className="kt-jp text-[18px] font-medium text-[var(--text)]">
               <InteractiveJapaneseText
                 text={analysis.text}
                 apiKey={apiKey}
@@ -105,15 +113,15 @@ export const AnalysisTabPanel: React.FC<AnalysisTabPanelProps> = ({
               />
             </div>
 
-            <div className="pt-2.5 border-t border-[var(--border)] text-sm font-medium text-[var(--text)]">
+            <div className="pt-2.5 border-t border-[var(--border)] text-[14px] text-[var(--text-secondary)]">
               {analysis.translation}
             </div>
 
             {analysis.ellipsis && analysis.ellipsis.trim() !== '' && (
-              <div className="pt-2.5 border-t border-[var(--border)] flex items-start gap-2 text-xs text-[var(--muted)]">
-                <EyeOff className="w-4 h-4 text-[var(--text)] shrink-0 mt-0.5" strokeWidth={1.5} />
-                <div className="leading-relaxed">
-                  <strong className="text-[var(--text)] mr-1">Thành phần tỉnh lược:</strong>
+              <div className="pt-2.5 border-t border-[var(--border)] flex items-start gap-2 text-[12px] text-[var(--muted)]">
+                <EyeOff className="w-4 h-4 text-[var(--muted)] shrink-0 mt-0.5" strokeWidth={1.5} />
+                <div className="leading-[1.5]">
+                  <span className="font-medium text-[var(--text)] mr-1">Thành phần tỉnh lược:</span>
                   {analysis.ellipsis}
                 </div>
               </div>
@@ -122,40 +130,46 @@ export const AnalysisTabPanel: React.FC<AnalysisTabPanelProps> = ({
 
           {/* 1. Conjugations & Morphology */}
           {analysis.conjugations && analysis.conjugations.length > 0 && (
-            <section className="space-y-3">
+            <section className="space-y-2.5">
               <div className="flex items-center gap-2">
-                <GitFork className="w-4 h-4 text-[var(--text)]" strokeWidth={1.5} />
-                <span className="osd text-[var(--text)]">
+                <GitFork className="w-4 h-4 text-[var(--grammar)]" strokeWidth={1.5} />
+                <h3 className="m-0 text-[14px] font-medium text-[var(--text)]">
                   Biến đổi & cách chia từ ({analysis.conjugations.length})
-                </span>
+                </h3>
               </div>
 
-              <div className="border-t border-[var(--border-strong)] divide-y divide-[var(--border)]">
+              <div className="space-y-2.5">
                 {analysis.conjugations.map((conj, i) => (
-                  <div key={i} className="py-3.5 space-y-2 bg-[var(--bg)]">
+                  <div
+                    key={i}
+                    className="p-3.5 rounded-[12px] bg-[var(--surface)] border border-[var(--border)] space-y-2"
+                  >
                     <div className="flex items-center justify-between gap-2 flex-wrap">
-                      <span className="text-base font-medium text-[var(--text)]">
+                      <span lang="ja" className="kt-jp text-[16px] font-medium text-[var(--text)]">
                         {conj.surface}
                       </span>
-                      <span className="tag">{conj.formName}</span>
+                      <span className="kt-badge kt-badge--grammar">{conj.formName}</span>
                     </div>
 
-                    <div className="text-xs text-[var(--text)] flex items-center gap-2 flex-wrap">
+                    <div className="text-[12px] text-[var(--text)] flex items-center gap-2 flex-wrap">
                       <span className="text-[var(--muted)]">Từ gốc:</span>
-                      <span className="font-medium px-2 py-0.5 bg-[var(--surface)] border border-[var(--border)]">
+                      <span
+                        lang="ja"
+                        className="kt-jp font-medium px-2 py-0.5 rounded-[6px] bg-[var(--surface-raised)]"
+                      >
                         {conj.baseForm}
                       </span>
                     </div>
 
                     {conj.chain && (
-                      <div className="text-xs font-mono text-[var(--text)] bg-[var(--surface)] px-2.5 py-1.5 border border-[var(--border)] flex items-center gap-2 flex-wrap">
-                        <span className="osd text-sm">Chuỗi chia:</span>
+                      <div className="text-[12px] font-mono text-[var(--text)] bg-[var(--bg)] px-2.5 py-1.5 rounded-[8px] border border-[var(--border)] flex items-center gap-2 flex-wrap">
+                        <span className="text-[var(--muted)] font-sans font-medium">Chuỗi chia:</span>
                         <span>{conj.chain}</span>
                       </div>
                     )}
 
-                    <div className="text-xs text-[var(--muted)] leading-relaxed">
-                      <strong className="text-[var(--text)] mr-1">Lý do chia:</strong>
+                    <div className="text-[12px] text-[var(--text-secondary)] leading-[1.5]">
+                      <span className="font-medium text-[var(--text)] mr-1">Lý do chia:</span>
                       {conj.reason}
                     </div>
                   </div>
@@ -166,31 +180,36 @@ export const AnalysisTabPanel: React.FC<AnalysisTabPanelProps> = ({
 
           {/* 2. Grammar Points & Particles */}
           {analysis.grammarPoints?.length > 0 && (
-            <section className="space-y-3">
+            <section className="space-y-2.5">
               <div className="flex items-center gap-2">
-                <GraduationCap className="w-4 h-4 text-[var(--text)]" strokeWidth={1.5} />
-                <span className="osd text-[var(--text)]">
+                <GraduationCap className="w-4 h-4 text-[var(--grammar)]" strokeWidth={1.5} />
+                <h3 className="m-0 text-[14px] font-medium text-[var(--text)]">
                   Cấu trúc ngữ pháp & trợ từ ({analysis.grammarPoints.length})
-                </span>
+                </h3>
               </div>
 
-              <div className="border-t border-[var(--border-strong)] divide-y divide-[var(--border)]">
+              <div className="space-y-2.5">
                 {analysis.grammarPoints.map((g, i) => (
-                  <div key={i} className="py-3.5 space-y-2">
+                  <div
+                    key={i}
+                    className="p-3.5 rounded-[12px] bg-[var(--surface)] border border-[var(--border)] space-y-2"
+                  >
                     <div className="flex items-center justify-between gap-2 flex-wrap">
-                      <span className="text-sm font-medium text-[var(--text)]">{g.pattern}</span>
-                      {g.jlpt && <span className="tag">{g.jlpt}</span>}
+                      <span lang="ja" className="kt-jp text-[15px] font-medium text-[var(--text)]">
+                        {g.pattern}
+                      </span>
+                      {g.jlpt && <span className="kt-badge kt-badge--grammar font-mono">{g.jlpt}</span>}
                     </div>
 
                     {g.formula && (
-                      <div className="text-xs font-mono text-[var(--text)] bg-[var(--surface)] px-2.5 py-1.5 border border-[var(--border)]">
+                      <div className="text-[12px] font-mono text-[var(--text)] bg-[var(--bg)] px-2.5 py-1.5 rounded-[8px] border border-[var(--border)]">
                         <span className="text-[var(--muted)] font-sans mr-1">Công thức:</span>
                         {g.formula}
                       </div>
                     )}
 
-                    <div className="text-xs font-medium text-[var(--text)]">{g.meaning}</div>
-                    <div className="text-xs text-[var(--muted)] leading-relaxed">
+                    <div className="text-[13px] font-medium text-[var(--text)]">{g.meaning}</div>
+                    <div className="text-[12px] text-[var(--text-secondary)] leading-[1.5]">
                       {g.explanation}
                     </div>
                   </div>
@@ -201,26 +220,26 @@ export const AnalysisTabPanel: React.FC<AnalysisTabPanelProps> = ({
 
           {/* 3. Kanji & Radicals + 1-line Mnemonic */}
           {analysis.kanjiList?.length > 0 && (
-            <section className="space-y-3">
+            <section className="space-y-2.5">
               <div className="flex items-center gap-2">
-                <Layers className="w-4 h-4 text-[var(--text)]" strokeWidth={1.5} />
-                <span className="osd text-[var(--text)]">
+                <Layers className="w-4 h-4 text-[var(--kanji)]" strokeWidth={1.5} />
+                <h3 className="m-0 text-[14px] font-medium text-[var(--text)]">
                   Chữ Hán, chiết tự & mẹo nhớ ({analysis.kanjiList.length})
-                </span>
+                </h3>
               </div>
 
-              <div className="space-y-3">
+              <div className="space-y-2.5">
                 {analysis.kanjiList.map((k, i) => {
                   const isCollapsed = collapsedKanji[`${k.kanji}-${i}`] === true;
                   const kanjiText = String(k.kanji || '').trim();
                   const kanjiCount = Array.from(kanjiText).length;
                   const glyphClass =
-                    kanjiCount <= 1 ? 'text-[26px]' : kanjiCount === 2 ? 'text-lg' : 'text-sm';
+                    kanjiCount <= 1 ? 'text-[26px]' : kanjiCount === 2 ? 'text-[18px]' : 'text-[14px]';
 
                   return (
                     <div
                       key={i}
-                      className="p-3.5 bg-[var(--surface)] border border-[var(--border)] space-y-3"
+                      className="p-3.5 rounded-[12px] bg-[var(--surface)] border border-[var(--border)] space-y-3"
                     >
                       <button
                         type="button"
@@ -229,10 +248,10 @@ export const AnalysisTabPanel: React.FC<AnalysisTabPanelProps> = ({
                         className="w-full flex items-start gap-3 text-left bg-transparent border-0 p-0 cursor-pointer"
                         title="Chạm để thu gọn hoặc mở rộng chiết tự và mẹo nhớ"
                       >
-                        <div className="min-w-12 min-h-12 max-w-[96px] px-2 py-1 bg-[var(--bg)] border border-[var(--border-strong)] flex flex-col items-center justify-center shrink-0 overflow-hidden">
+                        <div className="min-w-12 min-h-12 max-w-[96px] px-2 py-1 rounded-[10px] bg-[var(--kanji-soft)] border border-[var(--kanji-underline)] flex flex-col items-center justify-center shrink-0 overflow-hidden">
                           <span
-                            className={`${glyphClass} leading-tight whitespace-nowrap text-[var(--text)]`}
-                            style={{ fontFamily: 'var(--font-serif)', fontWeight: 300 }}
+                            lang="ja"
+                            className={`kt-jp ${glyphClass} font-medium leading-tight whitespace-nowrap text-[var(--kanji)]`}
                           >
                             {kanjiText}
                           </span>
@@ -245,11 +264,11 @@ export const AnalysisTabPanel: React.FC<AnalysisTabPanelProps> = ({
 
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center justify-between gap-2">
-                            <span className="text-sm font-medium text-[var(--text)] tracking-wide uppercase">
+                            <span className="text-[14px] font-medium text-[var(--kanji)]">
                               {k.hanViet}
                             </span>
-                            <div className="flex items-center gap-2 shrink-0">
-                              {k.jlpt && <span className="tag">{k.jlpt}</span>}
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              {k.jlpt && <span className="kt-badge kt-badge--grammar font-mono">{k.jlpt}</span>}
                               {isCollapsed ? (
                                 <ChevronDown className="w-4 h-4 text-[var(--muted)]" strokeWidth={1.5} />
                               ) : (
@@ -257,19 +276,19 @@ export const AnalysisTabPanel: React.FC<AnalysisTabPanelProps> = ({
                               )}
                             </div>
                           </div>
-                          <div className="text-xs text-[var(--text)] mt-0.5">{k.meaning}</div>
-                          <div className="text-xs text-[var(--muted)] flex flex-wrap gap-3 mt-1">
+                          <div className="text-[13px] text-[var(--text-secondary)] mt-0.5">{k.meaning}</div>
+                          <div className="text-[12px] text-[var(--muted)] flex flex-wrap gap-3 mt-1">
                             {(Array.isArray(k.onyomi) ? k.onyomi.length > 0 : Boolean(k.onyomi)) && (
-                              <span>
-                                <strong className="text-[var(--text)]">On:</strong>{' '}
+                              <span lang="ja" className="kt-jp">
+                                <span className="font-sans font-medium text-[var(--text)]">On:</span>{' '}
                                 {Array.isArray(k.onyomi) ? k.onyomi.join(', ') : k.onyomi}
                               </span>
                             )}
                             {(Array.isArray(k.kunyomi)
                               ? k.kunyomi.length > 0
                               : Boolean(k.kunyomi)) && (
-                              <span>
-                                <strong className="text-[var(--text)]">Kun:</strong>{' '}
+                              <span lang="ja" className="kt-jp">
+                                <span className="font-sans font-medium text-[var(--text)]">Kun:</span>{' '}
                                 {Array.isArray(k.kunyomi) ? k.kunyomi.join(', ') : k.kunyomi}
                               </span>
                             )}
@@ -280,26 +299,20 @@ export const AnalysisTabPanel: React.FC<AnalysisTabPanelProps> = ({
                       {!isCollapsed && (
                         <div className="space-y-2.5 pt-3 border-t border-[var(--border)]">
                           {k.decomposition && (
-                            <div className="text-xs text-[var(--text)] flex items-start gap-2 leading-relaxed">
-                              <Puzzle
-                                className="w-4 h-4 text-[var(--muted)] shrink-0 mt-0.5"
-                                strokeWidth={1.5}
-                              />
+                            <div className="text-[12px] text-[var(--text-secondary)] flex items-start gap-2 leading-[1.5]">
+                              <Puzzle className="w-4 h-4 text-[var(--muted)] shrink-0 mt-0.5" strokeWidth={1.5} />
                               <div>
-                                <span className="osd text-sm mr-1.5">Chiết tự:</span>
+                                <span className="font-medium text-[var(--text)] mr-1.5">Chiết tự:</span>
                                 <span>{k.decomposition}</span>
                               </div>
                             </div>
                           )}
 
                           {k.mnemonic && (
-                            <div className="notice notice--ok text-xs flex items-start gap-2 leading-relaxed">
-                              <Lightbulb
-                                className="w-4 h-4 shrink-0 mt-0.5"
-                                strokeWidth={1.5}
-                              />
+                            <div className="kt-notice kt-notice--ok text-[12px] flex items-start gap-2 leading-[1.5] py-2">
+                              <Lightbulb className="w-4 h-4 shrink-0 mt-0.5" strokeWidth={1.5} />
                               <div>
-                                <strong className="mr-1">Mẹo nhớ:</strong>
+                                <span className="font-medium mr-1">Mẹo nhớ:</span>
                                 <span>{k.mnemonic}</span>
                               </div>
                             </div>
@@ -310,12 +323,9 @@ export const AnalysisTabPanel: React.FC<AnalysisTabPanelProps> = ({
                               {k.radicals.map((r, ri) => (
                                 <div
                                   key={ri}
-                                  className="px-2 py-1 bg-[var(--bg)] border border-[var(--border)] flex items-center gap-1.5 text-xs"
+                                  className="px-2.5 py-1 rounded-[8px] bg-[var(--bg)] border border-[var(--border)] flex items-center gap-1.5 text-[12px]"
                                 >
-                                  <span
-                                    className="text-sm text-[var(--text)]"
-                                    style={{ fontFamily: 'var(--font-serif)' }}
-                                  >
+                                  <span lang="ja" className="kt-jp text-[14px] font-medium text-[var(--kanji)]">
                                     {r.radical}
                                   </span>
                                   <span className="text-[var(--text)] font-medium">{r.name}</span>
@@ -335,26 +345,26 @@ export const AnalysisTabPanel: React.FC<AnalysisTabPanelProps> = ({
 
           {/* 4. Vocabulary Breakdown */}
           {analysis.tokens?.length > 0 && (
-            <section className="space-y-3 pt-2 border-t border-[var(--border)]">
-              <div className="osd text-[var(--muted)]">
+            <section className="space-y-2.5 pt-3 border-t border-[var(--border)]">
+              <div className="text-[13px] font-medium text-[var(--text-secondary)]">
                 Tách từ vựng ({analysis.tokens.length}) · Chạm chữ Hán để tra chiết tự
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 {analysis.tokens.map((tok, i) => (
                   <div
                     key={i}
-                    className="p-2.5 bg-[var(--surface)] border border-[var(--border)] text-left space-y-1"
+                    className="p-2.5 rounded-[10px] bg-[var(--surface)] border border-[var(--border)] text-left space-y-1"
                   >
                     <div className="text-[11px] text-[var(--muted)] font-mono">{tok.reading}</div>
-                    <div className="text-sm font-medium text-[var(--text)]">
+                    <div lang="ja" className="kt-jp text-[14px] font-medium text-[var(--text)]">
                       <InteractiveJapaneseText
                         text={tok.surface}
                         apiKey={apiKey}
                         geminiModel={geminiModel}
                       />
                     </div>
-                    <div className="osd text-xs text-[var(--muted)]">{tok.pos}</div>
-                    <div className="text-xs text-[var(--text)] leading-snug">{tok.meaning}</div>
+                    <div className="text-[11px] text-[var(--muted)]">{tok.pos}</div>
+                    <div className="text-[12px] text-[var(--text-secondary)] leading-[1.4]">{tok.meaning}</div>
                   </div>
                 ))}
               </div>
@@ -362,10 +372,10 @@ export const AnalysisTabPanel: React.FC<AnalysisTabPanelProps> = ({
           )}
         </div>
       ) : (
-        <div className="empty py-12">
-          <GraduationCap className="w-7 h-7 text-[var(--muted)]" strokeWidth={1.5} />
-          <p className="text-sm">
-            Chọn một câu thoại hoặc bấm <strong>AI Giải thích</strong> để phân tích ngữ pháp,
+        <div className="kt-empty py-12">
+          <GraduationCap className="w-6 h-6 text-[var(--muted)]" strokeWidth={1.5} />
+          <p className="m-0 text-[13px] text-[var(--muted)] max-w-xs">
+            Chọn một câu thoại hoặc bấm <span className="font-medium text-[var(--text)]">Giải thích câu này</span> để phân tích ngữ pháp,
             chiết tự bộ thủ và mẹo nhớ Kanji.
           </p>
         </div>

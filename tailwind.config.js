@@ -4,10 +4,10 @@ export default {
   theme: {
     extend: {
       fontFamily: {
+        display: ['var(--font-sans)'],
         sans: ['var(--font-sans)'],
-        serif: ['var(--font-serif)'],
-        osd: ['var(--font-osd)'],
-        mono: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'monospace'],
+        jp: ['var(--font-jp)'],
+        mono: ['var(--font-mono)'],
       },
     },
   },
