@@ -79,11 +79,14 @@ export interface WordInfo {
   type: 'word';
   lang?: LearnLang;
   word: string;
+  pos?: string;
   reading: string;
   ipa?: string;
   audioUrl?: string;
   pinyin?: string;
   romanization?: string;
+  definition?: string;
+  examples?: Array<{ content?: string; mean?: string; transcription?: string }>;
   meanings: Array<{
     kind: string;
     mean: string;

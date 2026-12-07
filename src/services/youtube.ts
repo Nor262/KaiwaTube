@@ -199,7 +199,8 @@ export async function fetchYouTubePlaylistData(listId: string): Promise<{
 export async function fetchSubtitlesForVideo(
   videoId: string,
   sl: string = 'auto',
-  tl: string = 'vi'
+  tl: string = 'vi',
+  hint?: string
 ): Promise<{
   cues: SubtitleCue[];
   detectedLang?: 'ja' | 'en' | 'ko' | 'zh';
@@ -208,9 +209,9 @@ export async function fetchSubtitlesForVideo(
   error?: string;
 }> {
   try {
-    const res = await fetch(
-      `/api/yt-subtitles?v=${encodeURIComponent(videoId)}&sl=${encodeURIComponent(sl)}&tl=${encodeURIComponent(tl)}`
-    );
+    const qs = new URLSearchParams({ v: videoId, sl, tl });
+    if (hint) qs.set('hint', hint);
+    const res = await fetch(`/api/yt-subtitles?${qs.toString()}`);
     const data = await res.json();
     return {
       cues: Array.isArray(data?.cues) ? normalizeCueTimings(data.cues) : [],

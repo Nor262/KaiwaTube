@@ -629,7 +629,8 @@ export async function translateBatch(
 export async function fetchYouTubeSubtitlesWithReason(
   videoId: string,
   sl: string = 'auto',
-  tl: string = 'vi'
+  tl: string = 'vi',
+  hint?: string
 ): Promise<{
   cues: any[];
   detectedLang: LearnLang;
@@ -638,11 +639,12 @@ export async function fetchYouTubeSubtitlesWithReason(
 }> {
   const safeTargetLang: UiLang = isValidUiLang(tl) ? tl : 'vi';
   const requestedLearnLang: LearnLang | null = isValidLearnLang(sl) ? sl : null;
+  const preferredAutoLang: LearnLang | null = isValidLearnLang(hint) ? hint : null;
   if (!isValidYouTubeVideoId(videoId)) {
     return { cues: [], detectedLang: requestedLearnLang || 'ja', targetLang: safeTargetLang, reason: 'unavailable' };
   }
 
-  const cacheKey = `${videoId}:${requestedLearnLang || 'auto'}:${safeTargetLang}`;
+  const cacheKey = `${videoId}:${requestedLearnLang || `auto:${preferredAutoLang || 'ja'}`}:${safeTargetLang}`;
   const cached = subCache.get(cacheKey);
   if (cached) {
     return { ...cached, reason: null };
@@ -658,7 +660,17 @@ export async function fetchYouTubeSubtitlesWithReason(
   } else if (requestedLearnLang) {
     candidateLangCodes.push(requestedLearnLang, undefined);
   } else {
-    candidateLangCodes.push(undefined, 'ja', 'en', 'ko', 'zh-Hans', 'zh-Hant');
+    const ordered: LearnLang[] = preferredAutoLang
+      ? [preferredAutoLang, ...(['ja', 'en', 'ko', 'zh'] as LearnLang[]).filter((l) => l !== preferredAutoLang)]
+      : ['ja', 'en', 'ko', 'zh'];
+    for (const l of ordered) {
+      if (l === 'zh') {
+        candidateLangCodes.push('zh-Hans', 'zh-Hant', 'zh-CN', 'zh-TW');
+      } else {
+        candidateLangCodes.push(l);
+      }
+    }
+    candidateLangCodes.push(undefined);
   }
 
   let list: any[] = [];
@@ -844,11 +856,12 @@ export async function handleMediaRoutes(
     const videoId = (url.searchParams.get('v') || '').trim();
     const sl = (url.searchParams.get('sl') || 'auto').trim();
     const tl = (url.searchParams.get('tl') || 'vi').trim();
+    const hint = (url.searchParams.get('hint') || '').trim();
     if (!isValidYouTubeVideoId(videoId)) {
       sendJson(res, 400, { error: 'videoId không hợp lệ.', cues: [] });
       return true;
     }
-    const { cues, detectedLang, targetLang, reason } = await fetchYouTubeSubtitlesWithReason(videoId, sl, tl);
+    const { cues, detectedLang, targetLang, reason } = await fetchYouTubeSubtitlesWithReason(videoId, sl, tl, hint);
     if (!cues || !cues.length) {
       const errorMsg =
         reason === 'rate_limited'
@@ -1139,39 +1152,56 @@ export async function handleMediaRoutes(
       return { mainTranslation, romanization, meanings };
     };
 
-    // === ENGLISH WORD LOOKUP (Free Dictionary API + Google Translate to targetLang) ===
+    // === ENGLISH WORD LOOKUP (Free Dictionary API + Google Translate to targetLang, LexiLens-style) ===
     if (lang === 'en') {
       let ipa = '';
       let audioUrl = '';
+      let pos = '';
+      let definition = '';
+      const examples: Array<{ content: string; mean?: string }> = [];
       const dictMeanings: Array<{ kind: string; mean: string; examples?: any[] }> = [];
       try {
-        const dRes = await fetchWithTimeout(
-          `https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(q.toLowerCase())}`,
-          {},
-          8_000
-        );
-        if (dRes.ok) {
-          const entries = await dRes.json();
-          const first = Array.isArray(entries) ? entries[0] : null;
-          if (first) {
-            const phonetics = Array.isArray(first.phonetics) ? first.phonetics : [];
-            ipa =
-              first.phonetic ||
-              phonetics.find((p: any) => typeof p?.text === 'string' && p.text.trim())?.text ||
-              '';
-            const rawAudio = phonetics.find((p: any) => typeof p?.audio === 'string' && p.audio.trim())?.audio || '';
-            if (rawAudio) {
-              audioUrl = rawAudio.startsWith('//') ? `https:${rawAudio}` : rawAudio;
-            }
-            for (const m of (first.meanings || []).slice(0, 3)) {
-              const defs = (m.definitions || []).slice(0, 2);
-              for (const def of defs) {
-                if (def?.definition) {
-                  dictMeanings.push({
-                    kind: m.partOfSpeech || '',
-                    mean: def.definition,
-                    examples: def.example ? [{ content: def.example, mean: '' }] : undefined,
-                  });
+        const cleanEn = q.toLowerCase().replace(/[^a-z'-]/g, '');
+        if (cleanEn) {
+          const dRes = await fetchWithTimeout(
+            `https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(cleanEn)}`,
+            {},
+            8_000
+          );
+          if (dRes.ok) {
+            const entries = await dRes.json();
+            const first = Array.isArray(entries) ? entries[0] : null;
+            if (first) {
+              const phonetics = Array.isArray(first.phonetics) ? first.phonetics : [];
+              ipa = first.phonetic || '';
+              for (const p of phonetics) {
+                if (!ipa && typeof p?.text === 'string' && p.text.trim()) {
+                  ipa = p.text.trim();
+                }
+                if (typeof p?.audio === 'string' && p.audio.trim()) {
+                  const candidate = p.audio.startsWith('//') ? `https:${p.audio}` : p.audio.trim();
+                  if (!audioUrl) audioUrl = candidate;
+                  if (candidate.includes('-us.mp3') || candidate.includes('-uk.mp3')) {
+                    audioUrl = candidate;
+                    break;
+                  }
+                }
+              }
+              for (const m of (first.meanings || []).slice(0, 3)) {
+                if (!pos && m.partOfSpeech) pos = m.partOfSpeech;
+                const defs = (m.definitions || []).slice(0, 2);
+                for (const def of defs) {
+                  if (def?.definition) {
+                    if (!definition) definition = def.definition;
+                    if (def.example && examples.length < 2) {
+                      examples.push({ content: def.example });
+                    }
+                    dictMeanings.push({
+                      kind: m.partOfSpeech || '',
+                      mean: def.definition,
+                      examples: def.example ? [{ content: def.example, mean: '' }] : undefined,
+                    });
+                  }
                 }
               }
             }
@@ -1185,25 +1215,35 @@ export async function handleMediaRoutes(
       if (tl !== 'en') {
         try {
           const gDict = await fetchGoogleDict(q);
-          for (const m of gDict.meanings.slice(0, 3)) {
+          for (const m of gDict.meanings.slice(0, 4)) {
+            if (!pos && m.kind) pos = m.kind;
             combinedMeanings.push(m);
           }
         } catch {
           // ignore
         }
       }
-      for (const m of dictMeanings.slice(0, tl === 'en' ? 4 : 2)) {
-        combinedMeanings.push(m);
+      if (tl === 'en') {
+        for (const m of dictMeanings.slice(0, 5)) {
+          combinedMeanings.push(m);
+        }
+      } else if (combinedMeanings.length === 0) {
+        for (const m of dictMeanings.slice(0, 3)) {
+          combinedMeanings.push(m);
+        }
       }
 
-      if (combinedMeanings.length > 0 || ipa) {
+      if (combinedMeanings.length > 0 || ipa || definition) {
         const result = {
           type: 'word',
           lang: 'en',
           word: q,
+          pos: pos || undefined,
           reading: ipa,
           ipa,
           audioUrl: audioUrl || undefined,
+          definition: definition || undefined,
+          examples: examples.length > 0 ? examples : undefined,
           meanings: combinedMeanings,
         };
         kanjiCache.set(cacheKey, result);
@@ -1224,6 +1264,7 @@ export async function handleMediaRoutes(
             type: 'word',
             lang: 'ko',
             word: q,
+            pos: gDict.meanings[0]?.kind || undefined,
             reading: gDict.romanization || localRoman,
             romanization: gDict.romanization || localRoman,
             meanings: gDict.meanings,
@@ -1317,6 +1358,7 @@ export async function handleMediaRoutes(
             type: 'word',
             lang: 'zh',
             word: q,
+            pos: gDict.meanings[0]?.kind || undefined,
             reading: py,
             pinyin: py,
             meanings: gDict.meanings,
@@ -1349,16 +1391,23 @@ export async function handleMediaRoutes(
           const data = mRes.ok ? await mRes.json() : null;
           const w = data?.data?.[0];
           if (w && w.means?.length) {
+            const mappedMeanings = (w.means || []).map((m: any) => ({
+              kind: m.kind || '',
+              mean: m.mean || '',
+              examples: (m.examples || []).slice(0, 2),
+            }));
+            const topExamples = mappedMeanings
+              .flatMap((m: any) => m.examples || [])
+              .filter((ex: any) => ex && ex.content)
+              .slice(0, 2);
             const result = {
               type: 'word',
               lang: 'ja',
               word: w.word || q,
+              pos: mappedMeanings[0]?.kind || undefined,
               reading: w.phonetic || '',
-              meanings: (w.means || []).map((m: any) => ({
-                kind: m.kind || '',
-                mean: m.mean || '',
-                examples: (m.examples || []).slice(0, 2),
-              })),
+              examples: topExamples.length > 0 ? topExamples : undefined,
+              meanings: mappedMeanings,
             };
             kanjiCache.set(cacheKey, result);
             sendJson(res, 200, result);

@@ -15,6 +15,7 @@ import {
   SavedSubtitleTrack,
   User,
 } from '../types';
+import { CustomSelect, type CustomSelectOption } from './CustomSelect';
 
 interface SubtitleControlBarProps {
   currentUser: User | null;
@@ -128,50 +129,41 @@ export const SubtitleControlBar: React.FC<SubtitleControlBarProps> = ({
     }
   };
 
+  const sourceOptions: CustomSelectOption[] = [
+    {
+      value: 'youtube_cc',
+      label: `Sub gốc YouTube CC (Mặc định${hasRawYouTubeSub ? '' : ' - trống'})`,
+    },
+    ...communityTracks.map((t) => ({
+      value: `community:${t.id}`,
+      label: `[Cộng đồng] ${t.title}`,
+      description: `${t.authorName} · ${t.cueCount} câu`,
+    })),
+    ...personalTracks.map((t) => ({
+      value: `personal:${t.id}`,
+      label: `[${t.sourceType === 'ai_merged' ? 'AI' : 'Tệp'}] ${t.title}`,
+      description: `${t.cueCount} câu`,
+    })),
+    ...(sessionTrackTitle &&
+    (activeSourceKind === 'session_ai' || activeSourceKind === 'session_upload')
+      ? [{ value: 'session', label: `[Phiên hiện tại] ${sessionTrackTitle}` }]
+      : []),
+  ];
+
   return (
     <div className="p-3 border-b border-[var(--border)] bg-[var(--surface)] space-y-2.5 shrink-0">
       {/* Row 1: Track Switcher Dropdown + AI Merge */}
-      <div className="flex flex-wrap sm:flex-nowrap items-stretch gap-2">
-        <div className="kt-field flex-1 min-w-0">
-          <label htmlFor="subtitle-source-select" className="sr-only">
-            Chọn nguồn phụ đề
-          </label>
-          <select
+      <div className="flex flex-wrap sm:flex-nowrap items-center gap-2">
+        <div className="flex-1 min-w-0">
+          <CustomSelect
             id="subtitle-source-select"
-            aria-label="Chọn nguồn phụ đề"
+            ariaLabel="Chọn nguồn phụ đề"
             value={selectedValue}
-            onChange={(e) => handleSelectChange(e.target.value)}
-            className="kt-input text-[12px] pr-8 truncate"
-          >
-            <option value="youtube_cc">
-              Sub gốc YouTube CC (Mặc định{hasRawYouTubeSub ? '' : ' - trống'})
-            </option>
-
-            {communityTracks.length > 0 && (
-              <optgroup label="Sub Cộng đồng (Admin / CTV duyệt)">
-                {communityTracks.map((t) => (
-                  <option key={`c-${t.id}`} value={`community:${t.id}`}>
-                    [Cộng đồng] {t.title} · {t.authorName} ({t.cueCount} câu)
-                  </option>
-                ))}
-              </optgroup>
-            )}
-
-            {personalTracks.length > 0 && (
-              <optgroup label="Sub cá nhân đã lưu">
-                {personalTracks.map((t) => (
-                  <option key={`p-${t.id}`} value={`personal:${t.id}`}>
-                    [{t.sourceType === 'ai_merged' ? 'AI' : 'Tệp'}] {t.title} ({t.cueCount} câu)
-                  </option>
-                ))}
-              </optgroup>
-            )}
-
-            {sessionTrackTitle &&
-              (activeSourceKind === 'session_ai' || activeSourceKind === 'session_upload') && (
-                <option value="session">[Phiên hiện tại] {sessionTrackTitle}</option>
-              )}
-          </select>
+            options={sourceOptions}
+            onChange={handleSelectChange}
+            fullWidth
+            size="sm"
+          />
         </div>
 
         <button

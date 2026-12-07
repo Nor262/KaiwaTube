@@ -15,10 +15,13 @@ import {
 } from 'lucide-react';
 import { JapaneseAnalysisResult } from '../types';
 import { InteractiveJapaneseText } from './InteractiveJapaneseText';
+import type { LearnLang, UiLang } from '../i18n/languages';
 
 interface AnalysisTabPanelProps {
   geminiModel: string;
   apiKey: string;
+  sourceLang?: LearnLang;
+  targetLang?: UiLang;
   analyzing: boolean;
   analysisError: string | null;
   analysis: JapaneseAnalysisResult | null;
@@ -26,9 +29,30 @@ interface AnalysisTabPanelProps {
   onRetry?: () => void;
 }
 
+const ANALYSIS_COPY_BY_LANG: Record<LearnLang, { header: string; loadingDesc: string }> = {
+  ja: {
+    header: 'Phân tích ngữ pháp & bộ thủ',
+    loadingDesc: 'Đang tổng hợp cấu trúc ngữ pháp, chia thể, chiết tự bộ thủ và mẹo nhớ Kanji.',
+  },
+  en: {
+    header: 'Phân tích ngữ pháp & từ vựng',
+    loadingDesc: 'Đang tổng hợp cấu trúc câu, thì động từ, cụm từ (idioms) và sắc thái ngữ cảnh.',
+  },
+  ko: {
+    header: 'Phân tích ngữ pháp & kính ngữ',
+    loadingDesc: 'Đang tổng hợp cấu trúc câu, đuôi câu/kính ngữ, chuyển tự và từ vựng trọng tâm.',
+  },
+  zh: {
+    header: 'Phân tích ngữ pháp & Hán tự',
+    loadingDesc: 'Đang tổng hợp cấu trúc câu, Pinyin, chiết tự bộ thủ và mẹo nhớ chữ Hán.',
+  },
+};
+
 export const AnalysisTabPanel: React.FC<AnalysisTabPanelProps> = ({
   geminiModel,
   apiKey,
+  sourceLang = 'ja',
+  targetLang = 'vi',
   analyzing,
   analysisError,
   analysis,
@@ -36,6 +60,7 @@ export const AnalysisTabPanel: React.FC<AnalysisTabPanelProps> = ({
   onRetry,
 }) => {
   const [collapsedKanji, setCollapsedKanji] = useState<Record<string, boolean>>({});
+  const langCopy = ANALYSIS_COPY_BY_LANG[sourceLang] || ANALYSIS_COPY_BY_LANG.ja;
 
   const toggleKanjiExpand = (kanji: string) => {
     setCollapsedKanji((prev) => ({ ...prev, [kanji]: !prev[kanji] }));
@@ -47,7 +72,7 @@ export const AnalysisTabPanel: React.FC<AnalysisTabPanelProps> = ({
         <div className="flex items-center gap-2">
           <GraduationCap className="w-4 h-4 text-[var(--grammar)]" strokeWidth={1.5} />
           <span className="text-[14px] font-medium text-[var(--text)]">
-            Phân tích ngữ pháp & bộ thủ
+            {langCopy.header}
           </span>
         </div>
         <button
@@ -68,7 +93,7 @@ export const AnalysisTabPanel: React.FC<AnalysisTabPanelProps> = ({
             Đang phân tích câu thoại…
           </p>
           <p className="m-0 text-[12px] text-[var(--muted)] max-w-xs">
-            Đang tổng hợp cấu trúc ngữ pháp, chia thể, chiết tự bộ thủ và mẹo nhớ Kanji.
+            {langCopy.loadingDesc}
           </p>
         </div>
       ) : analysisError ? (
@@ -105,11 +130,13 @@ export const AnalysisTabPanel: React.FC<AnalysisTabPanelProps> = ({
               )}
             </div>
 
-            <div lang="ja" className="kt-jp text-[18px] font-medium text-[var(--text)]">
+            <div lang={sourceLang} className="kt-jp text-[18px] font-medium text-[var(--text)]">
               <InteractiveJapaneseText
                 text={analysis.text}
                 apiKey={apiKey}
                 geminiModel={geminiModel}
+                sourceLang={sourceLang}
+                targetLang={targetLang}
               />
             </div>
 

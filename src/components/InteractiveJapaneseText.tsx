@@ -8,7 +8,7 @@ import { generateKanjiMnemonicWithGemini } from '../services/gemini';
 import { tokenizeForLang, type MultiLangToken } from '../services/multiLangTokenizer';
 import type { LearnLang, UiLang } from '../i18n/languages';
 import { useI18n } from '../i18n/I18nContext';
-import { Loader2, X, Pin, Lightbulb, Puzzle, Volume2 } from 'lucide-react';
+import { Loader2, X, Pin, Lightbulb, Puzzle, Volume2, ChevronDown } from 'lucide-react';
 
 interface InteractiveJapaneseTextProps {
   text: string;
@@ -72,6 +72,7 @@ export const InteractiveJapaneseText: React.FC<InteractiveJapaneseTextProps> = R
       maxHeight: number;
     } | null>(null);
     const [isPinned, setIsPinned] = useState(false);
+    const [showOtherMeanings, setShowOtherMeanings] = useState(false);
     const [mnemonicLoadingChar, setMnemonicLoadingChar] = useState<string | null>(null);
     const [mnemonicError, setMnemonicError] = useState<string | null>(null);
 
@@ -165,6 +166,7 @@ export const InteractiveJapaneseText: React.FC<InteractiveJapaneseTextProps> = R
       setPopupPos(pos);
       setActiveToken(clean);
       setLoadingToken(clean);
+      setShowOtherMeanings(false);
       setMnemonicError(null);
       setIsPinned(pin);
       isPinnedRef.current = pin;
@@ -335,13 +337,18 @@ export const InteractiveJapaneseText: React.FC<InteractiveJapaneseTextProps> = R
               </div>
             ) : hoverData ? (
               <div className="space-y-3">
-                {/* Header: Word & Pin/Close Status */}
+                {/* Header: Word, POS, Pronunciation, Audio & Pin/Close (LexiLens-style) */}
                 <div className="border-b border-[var(--border)] pb-2.5 flex items-start justify-between gap-2">
                   <div className="flex-1 min-w-0">
-                    <div className="flex items-baseline gap-2 flex-wrap">
-                      <span lang="ja" className="kt-jp text-[20px] font-medium text-[var(--text)]">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span lang={sourceLang} className="kt-jp text-[20px] font-semibold text-[var(--text)] leading-tight">
                         {hoverData.wordInfo?.word || activeToken}
                       </span>
+                      {(hoverData.wordInfo?.pos || hoverData.wordInfo?.meanings?.[0]?.kind) && (
+                        <span className="text-[10.5px] font-mono uppercase px-1.5 py-0.5 rounded-[6px] bg-[var(--surface-2)] text-[var(--muted)] border border-[var(--border)]">
+                          {hoverData.wordInfo?.pos || hoverData.wordInfo?.meanings?.[0]?.kind}
+                        </span>
+                      )}
                       {(hoverData.wordInfo?.ipa || hoverData.wordInfo?.reading) && (
                         <span className="text-[12px] font-mono text-[var(--grammar)] bg-[var(--grammar-soft)] px-2 py-0.5 rounded-[6px]">
                           {hoverData.wordInfo.ipa || hoverData.wordInfo.reading}
@@ -356,62 +363,112 @@ export const InteractiveJapaneseText: React.FC<InteractiveJapaneseTextProps> = R
                             hoverData.wordInfo?.audioUrl
                           )
                         }
-                        className="nor-icon-btn w-6 h-6"
-                        title={t('btnListenPronunciation')}
+                        className="kt-icon-btn w-7 h-7"
+                        title={
+                          hoverData.wordInfo?.audioUrl
+                            ? `${t('btnListenPronunciation')} (Audio)`
+                            : `${t('btnListenPronunciation')} (TTS)`
+                        }
                         aria-label={t('btnListenPronunciation')}
                       >
-                        <Volume2 className="w-3.5 h-3.5" strokeWidth={1.5} />
+                        <Volume2 className="w-3.5 h-3.5 text-[var(--accent)]" strokeWidth={1.75} />
                       </button>
                     </div>
-
-                    {hoverData.wordInfo?.meanings?.[0] ? (
-                      <div className="text-[13px] text-[var(--text)] leading-[1.45] mt-1.5">
-                        {hoverData.wordInfo.meanings[0].kind && (
-                          <span className="text-[11px] text-[var(--muted)] mr-1.5">
-                            ({hoverData.wordInfo.meanings[0].kind})
-                          </span>
-                        )}
-                        {hoverData.wordInfo.meanings[0].mean}
-                      </div>
-                    ) : (
-                      <div className="text-[12px] text-[var(--muted)] mt-1">
-                        Nghĩa từ ghép được suy luận qua các chữ Hán bên dưới.
-                      </div>
-                    )}
                   </div>
 
                   <div className="flex items-center gap-1.5 shrink-0">
                     {isPinned ? (
                       <>
                         <span className="kt-badge kt-badge--kanji">
-                          <Pin className="w-3 h-3" strokeWidth={1.5} /> Ghim
+                          <Pin className="w-3 h-3" strokeWidth={1.5} /> {t('btnPinned')}
                         </span>
                         <button
                           type="button"
                           onClick={closePopup}
                           aria-label="Đóng bảng tra từ"
                           title="Đóng (Bỏ ghim)"
-                          className="kt-icon-btn kt-icon-btn--ghost w-8 h-8"
+                          className="kt-icon-btn kt-icon-btn--ghost w-7 h-7"
                         >
                           <X className="w-4 h-4" strokeWidth={1.5} />
                         </button>
                       </>
                     ) : (
                       <span className="text-[11px] text-[var(--muted)] flex items-center gap-1">
-                        <Pin className="w-3 h-3" strokeWidth={1.5} /> Bấm ghim
+                        <Pin className="w-3 h-3" strokeWidth={1.5} /> {t('btnPin')}
                       </span>
                     )}
                   </div>
                 </div>
 
-                {hoverData.wordInfo?.meanings && hoverData.wordInfo.meanings.length > 1 && (
-                  <div className="space-y-1 max-h-20 overflow-y-auto text-[12px] text-[var(--text-secondary)] bg-[var(--bg)] p-2.5 rounded-[8px] border border-[var(--border)]">
-                    {hoverData.wordInfo.meanings.slice(1, 3).map((m, mIdx) => (
-                      <div key={mIdx} className="leading-[1.4]">
-                        <span className="font-medium text-[var(--text)]">{mIdx + 2}. </span>
-                        {m.mean}
+                {/* Meaning, Description & Example Card (LexiLens-style) */}
+                <div className="p-3 rounded-[10px] bg-[var(--bg)] border border-[var(--border)] space-y-2">
+                  {hoverData.wordInfo?.meanings?.[0] ? (
+                    <div className="text-[13.5px] font-semibold text-[var(--text)] leading-[1.45]">
+                      {hoverData.wordInfo.meanings[0].mean}
+                    </div>
+                  ) : (
+                    <div className="text-[12px] text-[var(--muted)] italic">
+                      {hoverData.kanjiList.length > 0
+                        ? 'Nghĩa từ ghép được suy luận qua các chữ Hán bên dưới.'
+                        : t('popoverNoMeaning')}
+                    </div>
+                  )}
+
+                  {hoverData.wordInfo?.definition &&
+                    hoverData.wordInfo.definition !== hoverData.wordInfo?.meanings?.[0]?.mean && (
+                      <p className="m-0 text-[12px] text-[var(--muted)] italic leading-[1.45]">
+                        “{hoverData.wordInfo.definition}”
+                      </p>
+                    )}
+
+                  {(() => {
+                    const ex =
+                      hoverData.wordInfo?.examples?.[0] ||
+                      hoverData.wordInfo?.meanings?.[0]?.examples?.[0];
+                    if (!ex?.content) return null;
+                    return (
+                      <div className="pt-2 border-t border-[var(--border)] text-[12px] space-y-0.5">
+                        <div className="text-[var(--text-secondary)] leading-[1.4]">
+                          “{ex.content}”
+                        </div>
+                        {ex.mean && (
+                          <div className="text-[11.5px] text-[var(--muted)]">{ex.mean}</div>
+                        )}
                       </div>
-                    ))}
+                    );
+                  })()}
+                </div>
+
+                {/* Collapsible Other Meanings Accordion */}
+                {hoverData.wordInfo?.meanings && hoverData.wordInfo.meanings.length > 1 && (
+                  <div className="rounded-[10px] border border-[var(--border)] overflow-hidden bg-[var(--bg)]">
+                    <button
+                      type="button"
+                      onClick={() => setShowOtherMeanings((v) => !v)}
+                      className="w-full flex items-center justify-between px-3 py-2 text-[12px] text-[var(--muted)] hover:text-[var(--text)] transition-colors cursor-pointer"
+                    >
+                      <span>Các nghĩa khác ({hoverData.wordInfo.meanings.length - 1})</span>
+                      <ChevronDown
+                        className={`w-3.5 h-3.5 transition-transform duration-150 ${
+                          showOtherMeanings ? 'rotate-180' : ''
+                        }`}
+                        strokeWidth={1.75}
+                      />
+                    </button>
+                    {showOtherMeanings && (
+                      <div className="px-3 pb-2.5 pt-1 border-t border-[var(--border)] space-y-1.5 text-[12px] text-[var(--text-secondary)]">
+                        {hoverData.wordInfo.meanings.slice(1, 5).map((m, mIdx) => (
+                          <div key={mIdx} className="leading-[1.4]">
+                            {m.kind && (
+                              <span className="text-[10.5px] font-mono text-[var(--muted)] mr-1.5">
+                                ({m.kind})
+                              </span>
+                            )}
+                            {m.mean}
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 )}
 

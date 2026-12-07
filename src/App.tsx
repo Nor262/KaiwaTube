@@ -89,6 +89,7 @@ import { FavoritesView } from './components/FavoritesView';
 import { SubtitleControlBar } from './components/SubtitleControlBar';
 import { AnalysisTabPanel } from './components/AnalysisTabPanel';
 import { SettingsModal } from './components/SettingsModal';
+import { CustomSelect } from './components/CustomSelect';
 import { KaiwaLogo } from './components/KaiwaLogo';
 import {
   THEME_STORAGE_KEY,
@@ -245,12 +246,56 @@ export function App() {
   const loadSeqRef = useRef(0);
   const subLoadingRef = useRef(false);
   const playerRef = useRef<any>(null);
-  const { uiLang, setUiLang, targetLang, t } = useI18n();
+  const { uiLang, setUiLang, targetLang, learnLang, t } = useI18n();
   const [sourceLangPref, setSourceLangPref] = useState<SourceLangPreference>('auto');
   const [detectedSourceLang, setDetectedSourceLang] = useState<LearnLang>('ja');
   const [showPronunciation, setShowPronunciation] = useState<boolean>(true);
   const effectiveSourceLang: LearnLang =
     sourceLangPref === 'auto' ? detectedSourceLang : sourceLangPref;
+
+  const reloadSubtitlesForLanguage = useCallback(
+    async (nextPref: SourceLangPreference, nextTargetLang: UiLang) => {
+      const vid = videoIdRef.current;
+      if (!vid) return;
+      const seq = ++loadSeqRef.current;
+      setSubLoading(true);
+      setSubError(null);
+      try {
+        const subRes = await fetchSubtitlesForVideo(vid, nextPref, nextTargetLang, learnLang);
+        if (seq !== loadSeqRef.current) return;
+        if (subRes.detectedLang) {
+          setDetectedSourceLang(subRes.detectedLang);
+        } else if (subRes.cues.length > 0) {
+          setDetectedSourceLang(
+            detectLanguageFromText(subRes.cues.slice(0, 20).map((c) => c.ja).join(' '))
+          );
+        }
+        resetSubtitlesToYouTubeDefault(subRes.cues);
+        if (subRes.cues.length === 0) {
+          setSubError(subRes.error || 'Không tìm thấy phụ đề CC cho ngôn ngữ này.');
+        }
+      } catch (err: any) {
+        if (seq === loadSeqRef.current) {
+          setSubError(err?.message || 'Không thể tải lại phụ đề từ YouTube.');
+        }
+      } finally {
+        if (seq === loadSeqRef.current) {
+          setSubLoading(false);
+        }
+      }
+    },
+    [learnLang]
+  );
+
+  const prevTargetLangRef = useRef(targetLang);
+  useEffect(() => {
+    if (prevTargetLangRef.current !== targetLang) {
+      prevTargetLangRef.current = targetLang;
+      if (appModeRef.current === 'watch' && videoIdRef.current && activeSourceKind === 'youtube_cc') {
+        void reloadSubtitlesForLanguage(sourceLangPref, targetLang);
+      }
+    }
+  }, [targetLang, sourceLangPref, activeSourceKind, reloadSubtitlesForLanguage]);
 
   const autoplayPendingRef = useRef<number>(0);
   const desiredPlaybackRef = useRef<{ videoId: string; startSeconds: number } | null>(null);
@@ -951,7 +996,7 @@ export function App() {
     // Fetch subtitles & metadata BEFORE starting video playback so image and subtitles start in sync
     try {
       const [subRes, meta, savedTracks] = await Promise.all([
-        fetchSubtitlesForVideo(vid, sourceLangPref, targetLang),
+        fetchSubtitlesForVideo(vid, sourceLangPref, targetLang, learnLang),
         fetchVideoMetadata(vid),
         refreshSavedTracks(vid),
       ]);
@@ -1709,10 +1754,10 @@ export function App() {
             if (closeMobileDrawer) setMobileMenuOpen(false);
           }}
           className={`kt-nav-item ${collapsed ? 'justify-center px-0' : ''}`}
-          title="Cài đặt AI"
+          title={t('navSettings')}
         >
           <Settings strokeWidth={1.5} />
-          {!collapsed && <span className="truncate">Cài đặt AI</span>}
+          {!collapsed && <span className="truncate">{t('navSettings')}</span>}
         </button>
       </div>
     </>
@@ -1822,20 +1867,20 @@ export function App() {
             </label>
           )}
 
-          <select
+          <CustomSelect
             value={uiLang}
-            onChange={(e) => setUiLang(e.target.value as UiLang)}
-            aria-label={t('uiLangLabel')}
+            onChange={(val) => setUiLang(val as UiLang)}
+            options={UI_LANG_OPTIONS.map((opt) => ({
+              value: opt.code,
+              shortLabel: opt.short,
+              label: `${opt.short} — ${opt.label}`,
+            }))}
+            size="sm"
+            align="right"
+            ariaLabel={t('uiLangLabel')}
             title={t('uiLangLabel')}
-            data-testid="ui-lang-select"
-            className="nor-bar-btn bg-[var(--surface)] text-xs font-mono uppercase cursor-pointer"
-          >
-            {UI_LANG_OPTIONS.map((opt) => (
-              <option key={opt.code} value={opt.code}>
-                {opt.short}
-              </option>
-            ))}
-          </select>
+            testId="ui-lang-select"
+          />
 
           <button
             type="button"
@@ -2215,28 +2260,37 @@ export function App() {
                       {t('btnAiExplain')}
                     </button>
                   )}
-                  <select
+                  <CustomSelect
                     value={sourceLangPref}
-                    onChange={(e) => setSourceLangPref(e.target.value as SourceLangPreference)}
-                    aria-label={t('extSourceLang')}
+                    onChange={(val) => {
+                      const nextPref = val as SourceLangPreference;
+                      setSourceLangPref(nextPref);
+                      void reloadSubtitlesForLanguage(nextPref, targetLang);
+                    }}
+                    options={[
+                      {
+                        value: 'auto',
+                        shortLabel: `${t('langAuto')} (${LEARN_LANGUAGES[detectedSourceLang].shortLabel})`,
+                        label: `${t('langAuto')} (${LEARN_LANGUAGES[detectedSourceLang].shortLabel})`,
+                      },
+                      ...(['ja', 'en', 'ko', 'zh'] as LearnLang[]).map((code) => ({
+                        value: code,
+                        shortLabel: `${LEARN_LANGUAGES[code].shortLabel} · ${LEARN_LANGUAGES[code].nativeName}`,
+                        label: `${LEARN_LANGUAGES[code].shortLabel} · ${LEARN_LANGUAGES[code].nativeName}`,
+                      })),
+                    ]}
+                    size="sm"
+                    direction="up"
+                    ariaLabel={t('extSourceLang')}
                     title={t('extSourceLang')}
-                    className="kt-bar-btn bg-[var(--surface)] text-xs font-mono cursor-pointer"
-                  >
-                    <option value="auto">
-                      {t('langAuto')} ({LEARN_LANGUAGES[detectedSourceLang].shortLabel})
-                    </option>
-                    {(['ja', 'en', 'ko', 'zh'] as LearnLang[]).map((code) => (
-                      <option key={code} value={code}>
-                        {LEARN_LANGUAGES[code].shortLabel} · {LEARN_LANGUAGES[code].nativeName}
-                      </option>
-                    ))}
-                  </select>
+                    testId="watch-source-lang-select"
+                  />
                   {(effectiveSourceLang === 'zh' || effectiveSourceLang === 'ko') && (
                     <button
                       type="button"
                       onClick={() => setShowPronunciation((v) => !v)}
                       aria-pressed={showPronunciation}
-                      className={`kt-bar-btn text-xs font-mono ${showPronunciation ? 'border-[var(--text)] text-[var(--text)]' : ''}`}
+                      className={`kt-btn kt-btn--sm font-mono ${showPronunciation ? 'border-[var(--text)] text-[var(--text)]' : ''}`}
                       title={t('btnShowPronunciation')}
                     >
                       {effectiveSourceLang === 'zh' ? 'Pinyin' : 'Roman'}: {showPronunciation ? 'ON' : 'OFF'}
@@ -2445,6 +2499,8 @@ export function App() {
                     <AnalysisTabPanel
                       geminiModel={geminiModel}
                       apiKey={apiKey}
+                      sourceLang={effectiveSourceLang}
+                      targetLang={targetLang}
                       analyzing={analyzing}
                       analysisError={analysisError}
                       analysis={analysis}

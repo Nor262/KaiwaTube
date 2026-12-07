@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Lightbulb, Loader2, Pin, Puzzle, Volume2, X } from 'lucide-react';
+import { ChevronDown, Lightbulb, Loader2, Pin, Puzzle, Volume2, X } from 'lucide-react';
 import { KanjiInfo, TokenizedWord, WordInfo } from '../types';
 import { generateKanjiMnemonicWithGemini } from '../services/geminiClient';
 import { lookupKanji, lookupWord } from '../services/kaiwatubeApi';
@@ -77,6 +77,7 @@ export const WordPopover: React.FC<WordPopoverProps> = ({
   const [kanjiItems, setKanjiItems] = useState<KanjiInfo[]>([]);
   const [mnemonicLoadingChar, setMnemonicLoadingChar] = useState<string | null>(null);
   const [mnemonicError, setMnemonicError] = useState<string | null>(null);
+  const [showOtherMeanings, setShowOtherMeanings] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -172,6 +173,11 @@ export const WordPopover: React.FC<WordPopoverProps> = ({
         <div className="min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
             <span className="text-xl font-bold text-white">{token.surface}</span>
+            {(wordInfo?.pos || primaryMeaning?.kind) && (
+              <span className="px-1.5 py-0.5 rounded bg-white/10 text-[10px] font-mono uppercase text-neutral-300">
+                {wordInfo?.pos || primaryMeaning?.kind}
+              </span>
+            )}
             {(wordInfo?.ipa || wordInfo?.reading || token.reading) && (
               <span className="px-2 py-0.5 rounded bg-[#1d1d1d] border border-white/10 text-xs text-neutral-300 font-mono">
                 {wordInfo?.ipa || wordInfo?.reading || token.reading}
@@ -180,20 +186,16 @@ export const WordPopover: React.FC<WordPopoverProps> = ({
             <button
               type="button"
               onClick={() => playAudioOrSpeak(wordInfo?.word || token.surface, sourceLang, wordInfo?.audioUrl)}
-              className="p-1 rounded bg-[#1d1d1d] border border-white/10 text-neutral-300 hover:text-white hover:border-white/30"
-              title={dict.btnListenPronunciation}
+              className="p-1 rounded bg-[#1d1d1d] border border-white/15 text-[#f7c873] hover:text-white hover:border-white/30"
+              title={
+                wordInfo?.audioUrl
+                  ? `${dict.btnListenPronunciation} (Audio)`
+                  : `${dict.btnListenPronunciation} (TTS)`
+              }
             >
               <Volume2 className="w-3.5 h-3.5" />
             </button>
           </div>
-          {primaryMeaning && (
-            <div className="mt-1.5 text-xs leading-snug">
-              {primaryMeaning.kind && (
-                <span className="text-neutral-400 mr-1.5">({primaryMeaning.kind})</span>
-              )}
-              <span className="font-semibold text-white">{primaryMeaning.mean}</span>
-            </div>
-          )}
         </div>
 
         <div className="flex items-center gap-1 shrink-0">
@@ -206,10 +208,10 @@ export const WordPopover: React.FC<WordPopoverProps> = ({
                   ? 'bg-[#e50914] border-[#e50914] text-white'
                   : 'bg-[#1a1a1a] border-white/15 text-neutral-300 hover:text-white'
               }`}
-              title={isPinned ? 'Bỏ ghim' : 'Ghim thẻ tra từ'}
+              title={isPinned ? dict.btnPinned : dict.btnPin}
             >
               <Pin className="w-3 h-3" />
-              <span>{isPinned ? 'Đã ghim' : 'Bấm ghim'}</span>
+              <span>{isPinned ? dict.btnPinned : dict.btnPin}</span>
             </button>
           )}
           <button
@@ -226,27 +228,63 @@ export const WordPopover: React.FC<WordPopoverProps> = ({
       {loading ? (
         <div className="py-6 flex items-center justify-center gap-2 text-xs text-neutral-300">
           <Loader2 className="w-4 h-4 animate-spin text-[#e50914]" />
-          <span>Đang tra từ điển & chữ Hán...</span>
+          <span>{dict.popoverLookupLoading}</span>
         </div>
       ) : (
         <div
           style={{ maxHeight: '340px', overflowY: 'auto' }}
           className="mt-2.5 space-y-2.5 kw-scrollbar pr-1"
         >
-          {secondaryMeanings.length > 0 && (
-            <div className="p-2.5 rounded-lg bg-[#181818] border border-white/10 space-y-1 text-xs">
-              {secondaryMeanings.map((m, i) => (
-                <div key={i} className="text-neutral-200 leading-snug">
-                  <span className="font-bold text-neutral-400 mr-1.5">{i + 2}.</span>
-                  {m.mean}
+          {/* Meaning, Description & Example Card (LexiLens-style) */}
+          <div className="p-2.5 rounded-lg bg-[#181818] border border-white/10 space-y-1.5">
+            {primaryMeaning ? (
+              <div className="text-[13px] font-semibold text-white leading-snug">
+                {primaryMeaning.mean}
+              </div>
+            ) : (
+              <div className="text-xs text-neutral-400 italic">
+                {dict.popoverNoMeaning}
+              </div>
+            )}
+            {wordInfo?.definition && wordInfo.definition !== primaryMeaning?.mean && (
+              <div className="text-[11.5px] text-neutral-400 italic leading-snug">
+                “{wordInfo.definition}”
+              </div>
+            )}
+            {(() => {
+              const ex = wordInfo?.examples?.[0] || primaryMeaning?.examples?.[0];
+              if (!ex?.content) return null;
+              return (
+                <div className="pt-1.5 border-t border-white/10 text-[11.5px] space-y-0.5">
+                  <div className="text-neutral-200 leading-snug">“{ex.content}”</div>
+                  {ex.mean && <div className="text-neutral-400">{ex.mean}</div>}
                 </div>
-              ))}
-            </div>
-          )}
+              );
+            })()}
+          </div>
 
-          {!primaryMeaning && (
-            <div className="text-xs text-neutral-400 italic">
-              Chưa có nghĩa từ điển trực tiếp cho "{token.baseForm || token.surface}".
+          {secondaryMeanings.length > 0 && (
+            <div className="rounded-lg bg-[#181818] border border-white/10 overflow-hidden text-xs">
+              <button
+                type="button"
+                onClick={() => setShowOtherMeanings((v) => !v)}
+                className="w-full flex items-center justify-between px-2.5 py-1.5 text-[11.5px] text-neutral-400 hover:text-white"
+              >
+                <span>Các nghĩa khác ({secondaryMeanings.length})</span>
+                <ChevronDown
+                  className={`w-3.5 h-3.5 transition-transform ${showOtherMeanings ? 'rotate-180' : ''}`}
+                />
+              </button>
+              {showOtherMeanings && (
+                <div className="px-2.5 pb-2 pt-1 border-t border-white/10 space-y-1">
+                  {secondaryMeanings.map((m, i) => (
+                    <div key={i} className="text-neutral-200 leading-snug">
+                      {m.kind && <span className="text-neutral-400 mr-1.5">({m.kind})</span>}
+                      {m.mean}
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           )}
 
