@@ -91,6 +91,15 @@ import { SubtitleControlBar } from './components/SubtitleControlBar';
 import { AnalysisTabPanel } from './components/AnalysisTabPanel';
 import { SettingsModal } from './components/SettingsModal';
 import { NorLogo } from './components/NorLogo';
+import { useI18n } from './i18n/I18nContext';
+import {
+  LEARN_LANGUAGES,
+  UI_LANG_OPTIONS,
+  detectLanguageFromText,
+  type LearnLang,
+  type SourceLangPreference,
+  type UiLang,
+} from './i18n/languages';
 
 const RECENT_STORAGE_KEY = 'nihongo_recent_watch';
 const THEME_STORAGE_KEY = 'nor_theme';
@@ -227,6 +236,13 @@ export function App() {
   const loadSeqRef = useRef(0);
   const subLoadingRef = useRef(false);
   const playerRef = useRef<any>(null);
+  const { uiLang, setUiLang, targetLang, t } = useI18n();
+  const [sourceLangPref, setSourceLangPref] = useState<SourceLangPreference>('auto');
+  const [detectedSourceLang, setDetectedSourceLang] = useState<LearnLang>('ja');
+  const [showPronunciation, setShowPronunciation] = useState<boolean>(true);
+  const effectiveSourceLang: LearnLang =
+    sourceLangPref === 'auto' ? detectedSourceLang : sourceLangPref;
+
   const autoplayPendingRef = useRef<number>(0);
   const desiredPlaybackRef = useRef<{ videoId: string; startSeconds: number } | null>(null);
   const cuesRef = useRef<SubtitleCue[]>([]);
@@ -930,12 +946,17 @@ export function App() {
     // Fetch subtitles & metadata BEFORE starting video playback so image and subtitles start in sync
     try {
       const [subRes, meta, savedTracks] = await Promise.all([
-        fetchSubtitlesForVideo(vid),
+        fetchSubtitlesForVideo(vid, sourceLangPref, targetLang),
         fetchVideoMetadata(vid),
         refreshSavedTracks(vid),
       ]);
 
       if (seq !== loadSeqRef.current) return;
+      if (subRes.detectedLang) {
+        setDetectedSourceLang(subRes.detectedLang);
+      } else if (subRes.cues.length > 0) {
+        setDetectedSourceLang(detectLanguageFromText(subRes.cues.slice(0, 20).map((c) => c.ja).join(' ')));
+      }
 
       const resolvedTitle = opts.titleHint || meta?.title || `Video (${vid})`;
       const resolvedThumb = meta?.thumbnail || `https://i.ytimg.com/vi/${vid}/mqdefault.jpg`;
@@ -1204,13 +1225,19 @@ export function App() {
       return;
     }
 
-    // Fill Vietnamese translations automatically if file only has Japanese lines
+    const detectedUploadLang: LearnLang =
+      sourceLangPref === 'auto'
+        ? detectLanguageFromText(parsed.slice(0, 20).map((c) => c.ja).join(' '))
+        : sourceLangPref;
+    setDetectedSourceLang(detectedUploadLang);
+
+    // Fill target-language translations automatically if file only has source lines
     const missingViIndices = parsed
       .map((c, idx) => (!c.vi ? idx : -1))
       .filter((idx) => idx !== -1);
-    if (missingViIndices.length > 0) {
+    if (missingViIndices.length > 0 && detectedUploadLang !== targetLang) {
       const textsToTranslate = missingViIndices.map((idx) => parsed[idx].ja);
-      const translations = await translateBatchServer(textsToTranslate);
+      const translations = await translateBatchServer(textsToTranslate, detectedUploadLang, targetLang);
       parsed = parsed.map((c) => ({ ...c }));
       missingViIndices.forEach((cueIdx, tIdx) => {
         if (translations[tIdx]) parsed[cueIdx].vi = translations[tIdx];
@@ -1229,6 +1256,8 @@ export function App() {
           title: file.name.replace(/\.(srt|vtt)$/i, ''),
           sourceType: 'uploaded',
           cues: parsed,
+          sourceLang: detectedUploadLang,
+          targetLang,
         });
         await refreshSavedTracks(videoId);
         setActiveSourceKind('user_saved');
@@ -1265,7 +1294,9 @@ export function App() {
           apiKey,
           sourceCues,
           geminiModel,
-          (_stage, detail) => setAiMergingStatus(detail)
+          (_stage, detail) => setAiMergingStatus(detail),
+          effectiveSourceLang,
+          targetLang
         )
       );
 
@@ -1278,6 +1309,8 @@ export function App() {
           title: 'AI Gộp câu thông minh',
           sourceType: 'ai_merged',
           cues: merged,
+          sourceLang: effectiveSourceLang,
+          targetLang,
         });
         await refreshSavedTracks(videoId);
         setActiveSourceKind('user_saved');
@@ -1409,8 +1442,8 @@ export function App() {
     setAnalysisError(null);
 
     try {
-      if (!cue.vi) {
-        const vi = await quickTranslateJaToVi(cue.ja);
+      if (!cue.vi && effectiveSourceLang !== targetLang) {
+        const vi = await quickTranslateJaToVi(cue.ja, effectiveSourceLang, targetLang);
         if (vi) {
           setCues((prev) => prev.map((c) => (c.id === cue.id ? { ...c, vi } : c)));
         }
@@ -1421,7 +1454,13 @@ export function App() {
         );
         return;
       }
-      const res = await analyzeJapaneseWithGemini(apiKey, cue.ja, geminiModel);
+      const res = await analyzeJapaneseWithGemini(
+        apiKey,
+        cue.ja,
+        geminiModel,
+        effectiveSourceLang,
+        targetLang
+      );
       setAnalysis(res);
     } catch (err: any) {
       setAnalysisError(err?.message || 'Lỗi phân tích.');
@@ -1779,6 +1818,21 @@ export function App() {
             </label>
           )}
 
+          <select
+            value={uiLang}
+            onChange={(e) => setUiLang(e.target.value as UiLang)}
+            aria-label={t('uiLangLabel')}
+            title={t('uiLangLabel')}
+            data-testid="ui-lang-select"
+            className="nor-bar-btn bg-[var(--surface)] text-xs font-mono uppercase cursor-pointer"
+          >
+            {UI_LANG_OPTIONS.map((opt) => (
+              <option key={opt.code} value={opt.code}>
+                {opt.short}
+              </option>
+            ))}
+          </select>
+
           <button
             type="button"
             onClick={() =>
@@ -2070,6 +2124,9 @@ export function App() {
                           text={activeCue.ja}
                           apiKey={apiKey}
                           geminiModel={geminiModel}
+                          sourceLang={effectiveSourceLang}
+                          targetLang={targetLang}
+                          showPronunciation={showPronunciation}
                           onHoverChange={handleWordHoverChange}
                           onSentenceClick={() => handleAnalyzeCue(activeCue)}
                         />
@@ -2152,7 +2209,34 @@ export function App() {
                       className="btn"
                     >
                       <Sparkles className="w-4 h-4" strokeWidth={1.5} />
-                      AI Giải thích câu này
+                      {t('btnAiExplain')}
+                    </button>
+                  )}
+                  <select
+                    value={sourceLangPref}
+                    onChange={(e) => setSourceLangPref(e.target.value as SourceLangPreference)}
+                    aria-label={t('extSourceLang')}
+                    title={t('extSourceLang')}
+                    className="nor-bar-btn bg-[var(--surface)] text-xs font-mono cursor-pointer"
+                  >
+                    <option value="auto">
+                      {t('langAuto')} ({LEARN_LANGUAGES[detectedSourceLang].shortLabel})
+                    </option>
+                    {(['ja', 'en', 'ko', 'zh'] as LearnLang[]).map((code) => (
+                      <option key={code} value={code}>
+                        {LEARN_LANGUAGES[code].shortLabel} · {LEARN_LANGUAGES[code].nativeName}
+                      </option>
+                    ))}
+                  </select>
+                  {(effectiveSourceLang === 'zh' || effectiveSourceLang === 'ko') && (
+                    <button
+                      type="button"
+                      onClick={() => setShowPronunciation((v) => !v)}
+                      aria-pressed={showPronunciation}
+                      className={`nor-bar-btn text-xs font-mono ${showPronunciation ? 'border-[var(--text)] text-[var(--text)]' : ''}`}
+                      title={t('btnShowPronunciation')}
+                    >
+                      {effectiveSourceLang === 'zh' ? 'Pinyin' : 'Roman'}: {showPronunciation ? 'ON' : 'OFF'}
                     </button>
                   )}
                 </div>

@@ -1,9 +1,15 @@
+import type { LearnLang, UiLang } from './i18n/languages';
+
+export type { LearnLang, UiLang };
+
 export interface SubtitleCue {
   id: string;
   start: number;
   end: number;
   ja: string;
   vi?: string;
+  lang?: LearnLang;
+  targetLang?: UiLang;
 }
 
 export interface PlaylistItem {
@@ -56,6 +62,8 @@ export interface SavedSubtitleTrack {
   authorName?: string;
   cueCount: number;
   reportCount?: number;
+  sourceLang?: LearnLang;
+  targetLang?: UiLang;
   createdAt: string;
   updatedAt: string;
   cues: SubtitleCue[];

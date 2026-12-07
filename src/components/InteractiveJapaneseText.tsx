@@ -1,12 +1,14 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
-import TinySegmenter from 'tiny-segmenter';
 import {
   ComprehensiveHoverData,
   KanjiInfo,
   lookupComprehensive,
 } from '../services/kanji';
 import { generateKanjiMnemonicWithGemini } from '../services/gemini';
-import { Loader2, X, Pin, Lightbulb, Puzzle } from 'lucide-react';
+import { tokenizeForLang, type MultiLangToken } from '../services/multiLangTokenizer';
+import type { LearnLang, UiLang } from '../i18n/languages';
+import { useI18n } from '../i18n/I18nContext';
+import { Loader2, X, Pin, Lightbulb, Puzzle, Volume2 } from 'lucide-react';
 
 interface InteractiveJapaneseTextProps {
   text: string;
@@ -15,21 +17,51 @@ interface InteractiveJapaneseTextProps {
   onHoverChange?: (isHovered: boolean) => void;
   apiKey?: string;
   geminiModel?: string;
+  sourceLang?: LearnLang;
+  targetLang?: UiLang;
+  showPronunciation?: boolean;
 }
 
-interface SegmentToken {
-  text: string;
-  isPunct: boolean;
-  hasKanji: boolean;
+function playWordAudio(text: string, lang: LearnLang, audioUrl?: string) {
+  if (audioUrl) {
+    try {
+      const audio = new Audio(audioUrl);
+      void audio.play().catch(() => {
+        speakFallback(text, lang);
+      });
+      return;
+    } catch {
+      // fall through
+    }
+  }
+  speakFallback(text, lang);
 }
 
-const segmenter = new TinySegmenter();
-
-const PUNCT_REGEX = /([（）\(\)\[\]「」『』【】、。！？!?\s\.,:;—…]+)/;
-const KANJI_REGEX = /[\u3400-\u4dbf\u4e00-\u9faf]/;
+function speakFallback(text: string, lang: LearnLang) {
+  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+  try {
+    window.speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = lang === 'en' ? 'en-US' : lang === 'ko' ? 'ko-KR' : lang === 'zh' ? 'zh-CN' : 'ja-JP';
+    window.speechSynthesis.speak(u);
+  } catch {
+    // ignore
+  }
+}
 
 export const InteractiveJapaneseText: React.FC<InteractiveJapaneseTextProps> = React.memo(
-  ({ text, className = '', onHoverChange, apiKey, geminiModel }) => {
+  ({
+    text,
+    className = '',
+    onHoverChange,
+    apiKey,
+    geminiModel,
+    sourceLang = 'ja',
+    targetLang: propTargetLang,
+    showPronunciation = true,
+  }) => {
+    const { targetLang: ctxTargetLang, t } = useI18n();
+    const targetLang = propTargetLang || ctxTargetLang;
     const [hoverData, setHoverData] = useState<ComprehensiveHoverData | null>(null);
     const [loadingToken, setLoadingToken] = useState<string | null>(null);
     const [activeToken, setActiveToken] = useState<string | null>(null);
@@ -75,28 +107,10 @@ export const InteractiveJapaneseText: React.FC<InteractiveJapaneseTextProps> = R
       return () => window.removeEventListener('mousedown', handleOutsideClick);
     }, [closePopup]);
 
-    const tokens: SegmentToken[] = React.useMemo(() => {
+    const tokens: MultiLangToken[] = React.useMemo(() => {
       if (!text) return [];
-      const parts = text.split(PUNCT_REGEX).filter(Boolean);
-      const result: SegmentToken[] = [];
-
-      for (const part of parts) {
-        if (PUNCT_REGEX.test(part)) {
-          result.push({ text: part, isPunct: true, hasKanji: false });
-        } else {
-          const subTokens = segmenter.segment(part);
-          for (const st of subTokens) {
-            if (!st) continue;
-            result.push({
-              text: st,
-              isPunct: false,
-              hasKanji: KANJI_REGEX.test(st),
-            });
-          }
-        }
-      }
-      return result;
-    }, [text]);
+      return tokenizeForLang(text, sourceLang);
+    }, [text, sourceLang]);
 
     const calcPosition = (rect: DOMRect) => {
       const tooltipWidth = 340;
@@ -133,7 +147,7 @@ export const InteractiveJapaneseText: React.FC<InteractiveJapaneseTextProps> = R
       isPinnedRef.current = pin;
       onHoverChange?.(true);
 
-      const data = await lookupComprehensive(clean);
+      const data = await lookupComprehensive(clean, sourceLang, targetLang);
       setLoadingToken(null);
       setHoverData(data);
     };
@@ -176,7 +190,7 @@ export const InteractiveJapaneseText: React.FC<InteractiveJapaneseTextProps> = R
       }
     };
 
-    const handleMouseEnter = (token: SegmentToken, e: React.MouseEvent<HTMLSpanElement>) => {
+    const handleMouseEnter = (token: MultiLangToken, e: React.MouseEvent<HTMLSpanElement>) => {
       if (token.isPunct) return;
       if (isPinnedRef.current) return;
 
@@ -214,7 +228,7 @@ export const InteractiveJapaneseText: React.FC<InteractiveJapaneseTextProps> = R
       }, 80);
     };
 
-    const handleClickToken = (token: SegmentToken, e: React.MouseEvent<HTMLSpanElement>) => {
+    const handleClickToken = (token: MultiLangToken, e: React.MouseEvent<HTMLSpanElement>) => {
       e.stopPropagation();
       if (token.isPunct) return;
 
@@ -249,13 +263,22 @@ export const InteractiveJapaneseText: React.FC<InteractiveJapaneseTextProps> = R
               className={`interactive-token-btn nor-token ${
                 isTokenActive
                   ? 'nor-token--active'
-                  : token.hasKanji
+                  : token.hasHanzi
                   ? 'nor-token--kanji'
                   : ''
               }`}
-              title="Bấm để ghim bảng tra cứu · Rê chuột để xem nhanh"
+              title={t('btnPin')}
             >
-              {token.text}
+              {showPronunciation && token.ruby ? (
+                <ruby>
+                  {token.text}
+                  <rt className="text-[0.6em] text-[var(--muted)] font-normal select-none">
+                    {token.ruby}
+                  </rt>
+                </ruby>
+              ) : (
+                token.text
+              )}
             </span>
           );
         })}
@@ -296,11 +319,26 @@ export const InteractiveJapaneseText: React.FC<InteractiveJapaneseTextProps> = R
                       >
                         {hoverData.wordInfo?.word || activeToken}
                       </span>
-                      {hoverData.wordInfo?.reading && (
+                      {(hoverData.wordInfo?.ipa || hoverData.wordInfo?.reading) && (
                         <span className="text-xs font-mono text-[var(--muted)] bg-[var(--surface)] px-1.5 py-0.5 border border-[var(--border)]">
-                          {hoverData.wordInfo.reading}
+                          {hoverData.wordInfo.ipa || hoverData.wordInfo.reading}
                         </span>
                       )}
+                      <button
+                        type="button"
+                        onClick={() =>
+                          playWordAudio(
+                            hoverData.wordInfo?.word || activeToken || '',
+                            sourceLang,
+                            hoverData.wordInfo?.audioUrl
+                          )
+                        }
+                        className="nor-icon-btn w-6 h-6"
+                        title={t('btnListenPronunciation')}
+                        aria-label={t('btnListenPronunciation')}
+                      >
+                        <Volume2 className="w-3.5 h-3.5" strokeWidth={1.5} />
+                      </button>
                     </div>
 
                     {hoverData.wordInfo?.meanings?.[0] ? (

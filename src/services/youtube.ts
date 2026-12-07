@@ -196,17 +196,27 @@ export async function fetchYouTubePlaylistData(listId: string): Promise<{
   };
 }
 
-export async function fetchSubtitlesForVideo(videoId: string): Promise<{
+export async function fetchSubtitlesForVideo(
+  videoId: string,
+  sl: string = 'auto',
+  tl: string = 'vi'
+): Promise<{
   cues: SubtitleCue[];
+  detectedLang?: 'ja' | 'en' | 'ko' | 'zh';
+  targetLang?: 'vi' | 'en' | 'ja' | 'ko' | 'zh';
   languageCode?: string;
   error?: string;
 }> {
   try {
-    const res = await fetch(`/api/yt-subtitles?v=${encodeURIComponent(videoId)}`);
+    const res = await fetch(
+      `/api/yt-subtitles?v=${encodeURIComponent(videoId)}&sl=${encodeURIComponent(sl)}&tl=${encodeURIComponent(tl)}`
+    );
     const data = await res.json();
     return {
       cues: Array.isArray(data?.cues) ? normalizeCueTimings(data.cues) : [],
-      languageCode: data?.languageCode,
+      detectedLang: data?.detectedLang,
+      targetLang: data?.targetLang,
+      languageCode: data?.detectedLang || data?.languageCode,
       error: data?.error,
     };
   } catch (e: any) {

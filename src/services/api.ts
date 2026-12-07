@@ -10,6 +10,7 @@ import {
   YouTubeSearchPlaylist,
   YouTubeSearchVideo,
 } from '../types';
+import type { LearnLang, UiLang } from '../i18n/languages';
 
 const TOKEN_STORAGE_KEY = 'nihongo_auth_token';
 
@@ -180,6 +181,8 @@ export async function savePersonalSubtitle(params: {
   title: string;
   sourceType: 'ai_merged' | 'uploaded';
   cues: SubtitleCue[];
+  sourceLang?: LearnLang;
+  targetLang?: UiLang;
 }): Promise<SavedSubtitleTrack> {
   const data = await apiFetch<{ track: SavedSubtitleTrack }>('/api/subtitles/user', {
     method: 'POST',
@@ -197,6 +200,8 @@ export async function publishCommunitySubtitle(params: {
   title: string;
   sourceType: 'ai_merged' | 'uploaded';
   cues: SubtitleCue[];
+  sourceLang?: LearnLang;
+  targetLang?: UiLang;
 }): Promise<SavedSubtitleTrack> {
   const data = await apiFetch<{ track: SavedSubtitleTrack }>('/api/subtitles/community', {
     method: 'POST',
@@ -232,14 +237,20 @@ export async function reportCommunitySubtitle(id: number, reason: string): Promi
 
 // --- YouTube Home Feed, Search, Playlists & Translation ---
 
-export async function fetchHomeFeedApi(topic = 'all'): Promise<{
+export async function fetchHomeFeedApi(
+  topic = 'all',
+  lang: LearnLang = 'ja'
+): Promise<{
+  lang: LearnLang;
   topic: string;
   label: string;
   categories: Array<{ id: string; label: string }>;
   videos: YouTubeSearchVideo[];
   playlists: YouTubeSearchPlaylist[];
 }> {
-  return apiFetch(`/api/yt-home?topic=${encodeURIComponent(topic)}`);
+  return apiFetch(
+    `/api/yt-home?lang=${encodeURIComponent(lang)}&topic=${encodeURIComponent(topic)}`
+  );
 }
 
 export async function searchYouTubeApi(query: string): Promise<{
@@ -270,7 +281,11 @@ export async function fetchYouTubeVideoApi(videoId: string): Promise<{
   return apiFetch(`/api/yt-video?v=${encodeURIComponent(videoId)}`);
 }
 
-export async function translateBatchServer(texts: string[]): Promise<string[]> {
+export async function translateBatchServer(
+  texts: string[],
+  sl: string = 'auto',
+  tl: string = 'vi'
+): Promise<string[]> {
   if (!texts.length) return [];
   const BATCH_LIMIT = 150;
   const output: string[] = [];
@@ -278,7 +293,7 @@ export async function translateBatchServer(texts: string[]): Promise<string[]> {
     const slice = texts.slice(i, i + BATCH_LIMIT);
     const data = await apiFetch<{ translations: string[] }>('/api/translate-batch', {
       method: 'POST',
-      body: JSON.stringify({ texts: slice }),
+      body: JSON.stringify({ texts: slice, sl, tl }),
     });
     const chunkOut = Array.isArray(data.translations) ? data.translations : slice.map(() => '');
     for (let j = 0; j < slice.length; j++) {

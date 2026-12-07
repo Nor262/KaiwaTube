@@ -1,0 +1,49 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:host {
+  all: initial;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Noto Sans JP', sans-serif;
+  color: #ffffff;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+ruby {
+  ruby-align: center;
+}
+
+rt {
+  font-size: 0.46em;
+  font-weight: 500;
+  color: #f7c873;
+  letter-spacing: 0.02em;
+  user-select: none;
+}
+
+.kw-scrollbar::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.kw-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.kw-scrollbar::-webkit-scrollbar-thumb {
+  background: #333333;
+  border-radius: 3px;
+}
+
+.kw-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: #555555;
+}
+
+.kw-sub-shadow {
+  text-shadow:
+    0 2px 6px rgba(0, 0, 0, 0.95),
+    0 0 2px rgba(0, 0, 0, 0.95);
+}

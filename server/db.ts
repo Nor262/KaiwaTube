@@ -282,6 +282,22 @@ async function createSqliteClient(dbPath: string): Promise<DbClient> {
   }
   db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_users_oidc_sub ON users(oidc_sub)');
 
+  const communityCols = db.prepare('PRAGMA table_info(community_subtitles)').all() as { name: string }[];
+  if (!communityCols.some((c) => c.name === 'source_lang')) {
+    db.exec("ALTER TABLE community_subtitles ADD COLUMN source_lang TEXT NOT NULL DEFAULT 'ja'");
+  }
+  if (!communityCols.some((c) => c.name === 'target_lang')) {
+    db.exec("ALTER TABLE community_subtitles ADD COLUMN target_lang TEXT NOT NULL DEFAULT 'vi'");
+  }
+
+  const userSubCols = db.prepare('PRAGMA table_info(user_subtitles)').all() as { name: string }[];
+  if (!userSubCols.some((c) => c.name === 'source_lang')) {
+    db.exec("ALTER TABLE user_subtitles ADD COLUMN source_lang TEXT NOT NULL DEFAULT 'ja'");
+  }
+  if (!userSubCols.some((c) => c.name === 'target_lang')) {
+    db.exec("ALTER TABLE user_subtitles ADD COLUMN target_lang TEXT NOT NULL DEFAULT 'vi'");
+  }
+
   activeSqliteDb = db;
 
   const table = (name: DbTableName) => assertValidTable(name);

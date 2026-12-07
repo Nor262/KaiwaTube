@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import { Settings, Loader2, X, RefreshCw, Check } from 'lucide-react';
 import { DiscoveredModel, fetchGeminiModels } from '../services/gemini';
 import { isValidGeminiModelId } from '../utils/aiSecurity';
+import { useI18n } from '../i18n/I18nContext';
+import { UI_LANG_OPTIONS, type UiLang } from '../i18n/languages';
 
 interface SettingsModalProps {
   isOpen: boolean;
@@ -18,6 +20,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   geminiModel: initialModel,
   onSave,
 }) => {
+  const { uiLang, setUiLang, targetLangSetting, setTargetLangSetting, t } = useI18n();
   const [apiKey, setApiKey] = useState(initialApiKey);
   const [geminiModel, setGeminiModel] = useState(initialModel);
   const [isDetectingModels, setIsDetectingModels] = useState(false);
@@ -83,6 +86,44 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         </div>
 
         <div className="p-5 overflow-y-auto space-y-6">
+          {/* Section 0: Language & Translation Preferences */}
+          <section className="space-y-3 pb-4 border-b border-[var(--border)]">
+            <div className="osd text-[var(--text)]">0. {t('settingsLanguageSection')}</div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="field">
+                <label htmlFor="settings-ui-lang">{t('uiLangLabel')}</label>
+                <select
+                  id="settings-ui-lang"
+                  value={uiLang}
+                  onChange={(e) => setUiLang(e.target.value as UiLang)}
+                  className="input"
+                >
+                  {UI_LANG_OPTIONS.map((opt) => (
+                    <option key={opt.code} value={opt.code}>
+                      {opt.short} — {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="field">
+                <label htmlFor="settings-target-lang">{t('targetLangLabel')}</label>
+                <select
+                  id="settings-target-lang"
+                  value={targetLangSetting}
+                  onChange={(e) => setTargetLangSetting(e.target.value as 'follow' | UiLang)}
+                  className="input"
+                >
+                  <option value="follow">{t('targetLangFollowUi')}</option>
+                  {UI_LANG_OPTIONS.map((opt) => (
+                    <option key={opt.code} value={opt.code}>
+                      {opt.short} — {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+          </section>
+
           {/* Section 1: API Key */}
           <section className="space-y-2.5">
             <div className="osd text-[var(--text)]">1. Gemini API Key</div>

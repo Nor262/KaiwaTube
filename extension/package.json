@@ -1,0 +1,31 @@
+{
+  "name": "kaiwatube-watch-extension",
+  "version": "1.0.0",
+  "description": "KaiwaTube Watch – Phụ đề song ngữ JA-VI phong cách Netflix cho YouTube với Furigana offline, tra Kanji & AI Gemini",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc && vite build && vite build --config vite.content.config.ts && npx tailwindcss -i src/content/content.css -o dist/content.css --minify && node scripts/rem-to-px.mjs",
+    "test": "bun test"
+  },
+  "dependencies": {
+    "kuromoji": "^0.1.2",
+    "lucide-react": "^1.16.0",
+    "pinyin-pro": "^3.29.5",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@types/chrome": "^0.0.308",
+    "@types/node": "^22.13.9",
+    "@types/react": "^19.0.10",
+    "@types/react-dom": "^19.0.4",
+    "@vitejs/plugin-react": "^4.3.4",
+    "autoprefixer": "^10.4.21",
+    "postcss": "^8.5.3",
+    "tailwindcss": "^3.4.17",
+    "typescript": "^5.8.2",
+    "vite": "^6.2.0"
+  }
+}

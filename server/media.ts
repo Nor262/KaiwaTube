@@ -2,6 +2,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { YoutubeTranscript } from 'youtube-transcript';
 import yts from 'yt-search';
+import { pinyin } from 'pinyin-pro';
 import { canPublishCommunitySub, getAuthUser } from './auth.js';
 import { getDatabaseUrl, getDb } from './db.js';
 import { getRequestUrl, readJsonBody, sendJson } from './httpUtils.js';
@@ -20,49 +21,154 @@ import {
   sanitizeText,
 } from './security.js';
 import { normalizeSubtitleCueTimings } from '../src/services/subtitleTiming.js';
+import {
+  detectLanguageFromText,
+  isValidLearnLang,
+  isValidUiLang,
+  toGoogleTranslateLang,
+  type LearnLang,
+  type UiLang,
+} from '../src/i18n/languages.js';
+import { romanizeKorean } from '../src/services/koreanRomanizer.js';
 
-const kanjiCache = new BoundedTtlCache<string, any>(500, 60 * 60 * 1000);
-const subCache = new BoundedTtlCache<string, any[]>(120, 30 * 60 * 1000);
+const kanjiCache = new BoundedTtlCache<string, any>(800, 60 * 60 * 1000);
+const subCache = new BoundedTtlCache<string, { cues: any[]; detectedLang: LearnLang; targetLang: UiLang }>(120, 30 * 60 * 1000);
 const searchCache = new BoundedTtlCache<string, any>(200, 5 * 60 * 1000);
 const playlistCache = new BoundedTtlCache<string, any>(200, 10 * 60 * 1000);
-const homeFeedCache = new BoundedTtlCache<string, any>(32, 15 * 60 * 1000);
+const homeFeedCache = new BoundedTtlCache<string, any>(64, 15 * 60 * 1000);
 
 const translateRateLimiter = new SlidingWindowRateLimiter(40, 60 * 1000);
 const mediaFetchLimiter = new SlidingWindowRateLimiter(90, 60 * 1000);
 const mnemonicWriteLimiter = new SlidingWindowRateLimiter(30, 60 * 1000);
 
-const HOME_TOPIC_QUERIES: Record<string, { label: string; queries: string[] }> = {
-  all: {
-    label: 'Tất cả',
-    queries: [
-      'Japanese anime Japanese subtitles',
-      'Nihongo no Mori Japanese lesson',
-      'Japanese vlog Japanese subtitles',
-    ],
+const HOME_TOPICS_BY_LANG: Record<LearnLang, Record<string, { label: string; queries: string[] }>> = {
+  ja: {
+    all: {
+      label: 'Tất cả',
+      queries: [
+        'Japanese anime Japanese subtitles',
+        'Nihongo no Mori Japanese lesson',
+        'Japanese vlog Japanese subtitles',
+      ],
+    },
+    anime: {
+      label: 'Anime',
+      queries: ['Anime tiếng Nhật vietsub playlist', 'Japanese anime with Japanese subtitles'],
+    },
+    jlpt_n5_n4: {
+      label: 'JLPT N5 – N4',
+      queries: ['JLPT N5 N4 listening conversation Japanese subtitles'],
+    },
+    jlpt_n3_n1: {
+      label: 'JLPT N3 – N1',
+      queries: ['Nihongo no Mori N3 N2', 'JLPT N3 listening Japanese subtitles'],
+    },
+    vlog: {
+      label: 'Vlog & Daily',
+      queries: ['Japanese daily vlog Japanese subtitles', 'Learn Japanese daily conversation'],
+    },
+    news: {
+      label: 'News & Podcast',
+      queries: ['NHK Easy News Japanese', 'Japanese podcast shadowing subtitles'],
+    },
+    music: {
+      label: 'Music',
+      queries: ['Japanese anime ost lyrics kanji', 'J-pop Japanese lyrics'],
+    },
   },
-  anime: {
-    label: 'Anime học tiếng Nhật',
-    queries: ['Anime tiếng Nhật vietsub playlist', 'Japanese anime with Japanese subtitles'],
+  en: {
+    all: {
+      label: 'All',
+      queries: [
+        'TED-Ed English subtitles',
+        'English daily conversation shadowing subtitles',
+        'BBC Learning English 6 minute english',
+      ],
+    },
+    ted: {
+      label: 'TED & Talks',
+      queries: ['TED Talk English subtitles', 'TED-Ed lesson subtitles'],
+    },
+    ielts: {
+      label: 'IELTS & Academic',
+      queries: ['IELTS listening speaking band 8 English subtitles', 'BBC Learning English'],
+    },
+    podcast: {
+      label: 'Podcast & Shadowing',
+      queries: ['English podcast with subtitles shadowing', 'Slow English conversation subtitles'],
+    },
+    vlog: {
+      label: 'Vlog & Daily',
+      queries: ['Daily life vlog English subtitles', 'American English daily conversation'],
+    },
+    tech: {
+      label: 'Tech & Science',
+      queries: ['Kurzgesagt English subtitles', 'Veritasium science English subtitles'],
+    },
+    music: {
+      label: 'Music & Lyrics',
+      queries: ['English pop song lyrics', 'Acoustic English songs lyrics'],
+    },
   },
-  jlpt_n5_n4: {
-    label: 'JLPT N5 – N4',
-    queries: ['JLPT N5 N4 listening conversation Japanese subtitles'],
+  ko: {
+    all: {
+      label: 'All',
+      queries: [
+        'Korean vlog Korean subtitles',
+        'Talk To Me In Korean conversation subtitles',
+        'Korean drama clips Korean subtitles',
+      ],
+    },
+    kdrama: {
+      label: 'K-Drama & Variety',
+      queries: ['Korean drama scene Korean subtitles', 'Korean variety show Korean subtitles'],
+    },
+    topik: {
+      label: 'TOPIK & Grammar',
+      queries: ['TOPIK listening practice Korean subtitles', 'Learn Korean conversation beginner'],
+    },
+    vlog: {
+      label: 'Vlog & Daily',
+      queries: ['Seoul daily vlog Korean subtitles', 'Korean daily life vlog 자막'],
+    },
+    podcast: {
+      label: 'Podcast & Shadowing',
+      queries: ['Korean podcast with Korean subtitles shadowing', 'Slow Korean listening practice'],
+    },
+    music: {
+      label: 'K-Pop & Lyrics',
+      queries: ['K-pop lyrics Korean romanization', 'Korean ballad lyrics hangul'],
+    },
   },
-  jlpt_n3_n1: {
-    label: 'JLPT N3 – N1',
-    queries: ['Nihongo no Mori N3 N2', 'JLPT N3 listening Japanese subtitles'],
-  },
-  vlog: {
-    label: 'Vlog & Đời sống Nhật',
-    queries: ['Japanese daily vlog Japanese subtitles', 'Learn Japanese daily conversation'],
-  },
-  news: {
-    label: 'Tin tức & Nghe hiểu',
-    queries: ['NHK Easy News Japanese', 'Japanese podcast shadowing subtitles'],
-  },
-  music: {
-    label: 'Âm nhạc Nhật',
-    queries: ['Japanese anime ost lyrics kanji', 'J-pop Japanese lyrics vietsub'],
+  zh: {
+    all: {
+      label: 'All',
+      queries: [
+        'Chinese vlog Chinese subtitles pinyin',
+        'Mandarin Corner Chinese conversation subtitles',
+        'Chinese drama clips Chinese subtitles',
+      ],
+    },
+    cdrama: {
+      label: 'C-Drama & Donghua',
+      queries: ['Chinese drama scene Chinese subtitles', 'Chinese donghua Chinese subtitles'],
+    },
+    hsk: {
+      label: 'HSK 1 – 6',
+      queries: ['HSK listening conversation Chinese subtitles pinyin', 'Learn Mandarin HSK'],
+    },
+    vlog: {
+      label: 'Vlog & Street',
+      queries: ['China daily vlog Chinese subtitles', 'Taiwan vlog Traditional Chinese subtitles'],
+    },
+    podcast: {
+      label: 'Podcast & Shadowing',
+      queries: ['Slow Chinese podcast subtitles', 'Mandarin shadowing listening practice'],
+    },
+    music: {
+      label: 'C-Pop & Lyrics',
+      queries: ['Mandopop Chinese lyrics pinyin', 'Chinese song lyrics hanzi pinyin'],
+    },
   },
 };
 
@@ -416,8 +522,17 @@ async function fetchPlaylistNative(listId: string) {
   };
 }
 
-export async function translateBatch(texts: string[]): Promise<string[]> {
+export async function translateBatch(
+  texts: string[],
+  sl: string = 'auto',
+  tl: string = 'vi'
+): Promise<string[]> {
   if (!texts.length) return [];
+  const safeSl = toGoogleTranslateLang(sl || 'auto');
+  const safeTl = toGoogleTranslateLang(tl || 'vi');
+  if (safeSl !== 'auto' && safeSl === safeTl) {
+    return texts.map(() => '');
+  }
   const boundedTexts = texts.slice(0, 200).map((t) => sanitizeText(t, 500));
   const chunkSize = 35;
   const chunks: string[][] = [];
@@ -435,9 +550,9 @@ export async function translateBatch(texts: string[]): Promise<string[]> {
       const chunk = chunks[currentIdx];
       const combined = chunk.join('\n|||\n');
       try {
-        const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=ja&tl=vi&dt=t&q=${encodeURIComponent(
-          combined
-        )}`;
+        const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${encodeURIComponent(
+          safeSl
+        )}&tl=${encodeURIComponent(safeTl)}&dt=t&q=${encodeURIComponent(combined)}`;
         const res = await fetchWithTimeout(url, {}, 10_000);
         const data = await res.json();
         const fullTranslated = (data[0] || []).map((item: any) => item[0]).join('');
@@ -458,34 +573,55 @@ export async function translateBatch(texts: string[]): Promise<string[]> {
   return results.flat();
 }
 
-export async function fetchFullYouTubeSubtitles(videoId: string) {
-  if (!isValidYouTubeVideoId(videoId)) return [];
-  const cached = subCache.get(videoId);
+export async function fetchFullYouTubeSubtitles(
+  videoId: string,
+  sl: string = 'auto',
+  tl: string = 'vi'
+): Promise<{ cues: any[]; detectedLang: LearnLang; targetLang: UiLang }> {
+  const safeTargetLang: UiLang = isValidUiLang(tl) ? tl : 'vi';
+  const requestedLearnLang: LearnLang | null = isValidLearnLang(sl) ? sl : null;
+  if (!isValidYouTubeVideoId(videoId)) {
+    return { cues: [], detectedLang: requestedLearnLang || 'ja', targetLang: safeTargetLang };
+  }
+
+  const cacheKey = `${videoId}:${requestedLearnLang || 'auto'}:${safeTargetLang}`;
+  const cached = subCache.get(cacheKey);
   if (cached) {
     return cached;
   }
 
+  const candidateLangCodes: Array<string | undefined> = [];
+  if (requestedLearnLang === 'zh') {
+    candidateLangCodes.push('zh-Hans', 'zh-Hant', 'zh-CN', 'zh-TW', 'zh', undefined);
+  } else if (requestedLearnLang) {
+    candidateLangCodes.push(requestedLearnLang, undefined);
+  } else {
+    candidateLangCodes.push(undefined, 'ja', 'en', 'ko', 'zh-Hans', 'zh-Hant');
+  }
+
   let list: any[] = [];
-  try {
-    list = await YoutubeTranscript.fetchTranscript(videoId, { lang: 'ja' });
-  } catch {
+  for (const langCode of candidateLangCodes) {
     try {
-      list = await YoutubeTranscript.fetchTranscript(videoId);
-    } catch (e: any) {
-      console.warn(`[YouTubeSubtitles] Failed fetching transcript for ${videoId}:`, e?.message);
+      const fetched = langCode
+        ? await YoutubeTranscript.fetchTranscript(videoId, { lang: langCode })
+        : await YoutubeTranscript.fetchTranscript(videoId);
+      if (fetched && fetched.length > 0) {
+        list = fetched;
+        break;
+      }
+    } catch {
+      // Try next candidate
     }
   }
 
   if (!list || !list.length) {
-    return [];
+    return { cues: [], detectedLang: requestedLearnLang || 'ja', targetLang: safeTargetLang };
   }
 
   const validItems = list
     .filter((item) => item.text && item.text.trim().length > 0)
     .sort((a, b) => Number(a.offset || 0) - Number(b.offset || 0));
 
-  // youtube-transcript returns integer ms for srv3 (<p t="ms" d="ms">),
-  // but float seconds for classic XML (<text start="s" dur="s">).
   const hasNonInt = validItems.some(
     (it) => !Number.isInteger(Number(it.offset)) || !Number.isInteger(Number(it.duration))
   );
@@ -497,8 +633,14 @@ export async function fetchFullYouTubeSubtitles(videoId: string) {
   const isMilliseconds = !hasNonInt && medianDur >= 100;
   const unitScale = isMilliseconds ? 1000 : 1;
 
-  const jaTexts = validItems.map((item) => sanitizeText(String(item.text).replace(/\n/g, ' '), 500));
-  const viTexts = await translateBatch(jaTexts);
+  const sourceTexts = validItems.map((item) => sanitizeText(String(item.text).replace(/\n/g, ' '), 500));
+  const sampleText = sourceTexts.slice(0, 25).join(' ');
+  const detectedLang: LearnLang = requestedLearnLang || detectLanguageFromText(sampleText);
+
+  const translatedTexts =
+    detectedLang === safeTargetLang
+      ? sourceTexts.map(() => '')
+      : await translateBatch(sourceTexts, detectedLang, safeTargetLang);
 
   const cues = validItems.map((item, idx) => {
     const start = Math.max(0, Number(item.offset) / unitScale);
@@ -507,15 +649,17 @@ export async function fetchFullYouTubeSubtitles(videoId: string) {
       id: `${item.offset}-${idx}`,
       start,
       end: rawEnd,
-      ja: jaTexts[idx],
-      vi: viTexts[idx] || undefined,
+      ja: sourceTexts[idx],
+      vi: translatedTexts[idx] || undefined,
+      lang: detectedLang,
+      targetLang: safeTargetLang,
     };
   });
 
   const normalizedCues = normalizeSubtitleCueTimings(cues);
-
-  subCache.set(videoId, normalizedCues);
-  return normalizedCues;
+  const result = { cues: normalizedCues, detectedLang, targetLang: safeTargetLang };
+  subCache.set(cacheKey, result);
+  return result;
 }
 
 export async function fetchAkaiwaSeries(slug: string, ep: number = 1) {
@@ -563,7 +707,7 @@ export async function fetchAkaiwaSeries(slug: string, ep: number = 1) {
 
   let cues: any[] = [];
   if (videoId) {
-    cues = await fetchFullYouTubeSubtitles(videoId);
+    cues = (await fetchFullYouTubeSubtitles(videoId, 'ja', 'vi')).cues;
   }
 
   return {
@@ -615,15 +759,17 @@ export async function handleMediaRoutes(
     return true;
   }
 
-  // 2. YouTube original CC subtitles + parallel Vietnamese translation
+  // 2. YouTube original CC subtitles + parallel target-language translation
   if (pathname === '/api/yt-subtitles' && method === 'GET') {
     if (!enforceRateLimit(mediaFetchLimiter, `media:${clientIp}`, res)) return true;
     const videoId = (url.searchParams.get('v') || '').trim();
+    const sl = (url.searchParams.get('sl') || 'auto').trim();
+    const tl = (url.searchParams.get('tl') || 'vi').trim();
     if (!isValidYouTubeVideoId(videoId)) {
       sendJson(res, 400, { error: 'videoId không hợp lệ.', cues: [] });
       return true;
     }
-    const cues = await fetchFullYouTubeSubtitles(videoId);
+    const { cues, detectedLang, targetLang } = await fetchFullYouTubeSubtitles(videoId, sl, tl);
     if (!cues || !cues.length) {
       const errorMsg =
         process.env.VERCEL === '1'
@@ -631,18 +777,20 @@ export async function handleMediaRoutes(
           : 'Video YouTube này không có phụ đề (CC). Hãy nạp file .SRT/.VTT hoặc chọn video khác.';
       sendJson(res, 200, {
         cues: [],
+        detectedLang,
+        targetLang,
         error: errorMsg,
       });
       return true;
     }
-    sendJson(res, 200, { cues });
+    sendJson(res, 200, { cues, detectedLang, targetLang });
     return true;
   }
 
-  // 3. Batch Japanese -> Vietnamese translation for AI merged / uploaded subtitles
+  // 3. Batch multi-language translation for AI merged / uploaded subtitles
   if (pathname === '/api/translate-batch' && method === 'POST') {
     if (!enforceRateLimit(translateRateLimiter, `tr:${clientIp}`, res)) return true;
-    const body = await readJsonBody<{ texts?: unknown[] }>(req, 256 * 1024);
+    const body = await readJsonBody<{ texts?: unknown[]; sl?: unknown; tl?: unknown }>(req, 256 * 1024);
     if (!Array.isArray(body.texts)) {
       sendJson(res, 400, { error: 'Trường texts phải là một mảng.' });
       return true;
@@ -651,9 +799,11 @@ export async function handleMediaRoutes(
       sendJson(res, 400, { error: 'Mỗi lượt dịch tối đa 200 câu.' });
       return true;
     }
+    const sl = typeof body.sl === 'string' && body.sl.trim() ? body.sl.trim() : 'auto';
+    const tl = typeof body.tl === 'string' && body.tl.trim() ? body.tl.trim() : 'vi';
     const texts = body.texts.map((t) => sanitizeText(t, 500));
-    const translations = await translateBatch(texts);
-    sendJson(res, 200, { translations });
+    const translations = await translateBatch(texts, sl, tl);
+    sendJson(res, 200, { translations, sl, tl });
     return true;
   }
 
@@ -747,19 +897,23 @@ export async function handleMediaRoutes(
     return true;
   }
 
-  // 5b. YouTube-style Home Feed by category topic (cached 15 min)
+  // 5b. YouTube-style Home Feed by language & category topic (cached 15 min)
   if (pathname === '/api/yt-home' && method === 'GET') {
     if (!enforceRateLimit(mediaFetchLimiter, `media:${clientIp}`, res)) return true;
+    const rawLang = (url.searchParams.get('lang') || 'ja').trim();
+    const lang: LearnLang = isValidLearnLang(rawLang) ? rawLang : 'ja';
+    const langTopics = HOME_TOPICS_BY_LANG[lang] || HOME_TOPICS_BY_LANG.ja;
     const topicParam = (url.searchParams.get('topic') || 'all').trim();
-    const topicKey = HOME_TOPIC_QUERIES[topicParam] ? topicParam : 'all';
+    const topicKey = langTopics[topicParam] ? topicParam : 'all';
 
-    const cached = homeFeedCache.get(topicKey);
+    const cacheKey = `${lang}:${topicKey}`;
+    const cached = homeFeedCache.get(cacheKey);
     if (cached) {
       sendJson(res, 200, cached);
       return true;
     }
 
-    const topicCfg = HOME_TOPIC_QUERIES[topicKey];
+    const topicCfg = langTopics[topicKey];
     const results = await Promise.all(
       topicCfg.queries.map((q) => searchYouTubeNative(q).catch(() => ({ videos: [], playlists: [] })))
     );
@@ -785,16 +939,17 @@ export async function handleMediaRoutes(
     }
 
     const payload = {
+      lang,
       topic: topicKey,
       label: topicCfg.label,
-      categories: Object.entries(HOME_TOPIC_QUERIES).map(([id, cfg]) => ({
+      categories: Object.entries(langTopics).map(([id, cfg]) => ({
         id,
         label: cfg.label,
       })),
       videos: videos.slice(0, 24),
       playlists: playlists.slice(0, 8),
     };
-    homeFeedCache.set(topicKey, payload);
+    homeFeedCache.set(cacheKey, payload);
     sendJson(res, 200, payload);
     return true;
   }
@@ -834,24 +989,30 @@ export async function handleMediaRoutes(
     return true;
   }
 
-  // 7. Kanji & Word Dictionary API (Mazii proxy + cached mnemonic)
-  if (pathname === '/api/kanji' && method === 'GET') {
+  // 7. Multi-language Dictionary & Character Lookup API (`/api/lookup`, with `/api/kanji` backward-compatible alias)
+  if ((pathname === '/api/lookup' || pathname === '/api/kanji') && method === 'GET') {
     if (!enforceRateLimit(mediaFetchLimiter, `media:${clientIp}`, res)) return true;
     const q = sanitizeText(url.searchParams.get('q') || '', 64);
-    const type = (url.searchParams.get('type') || 'kanji').trim();
-    if (!q || !['kanji', 'word'].includes(type)) {
-      sendJson(res, 400, { error: 'Tham số tra cứu q hoặc type không hợp lệ.' });
+    const rawLang = (url.searchParams.get('lang') || 'ja').trim();
+    const lang: LearnLang = pathname === '/api/kanji' ? 'ja' : isValidLearnLang(rawLang) ? rawLang : 'ja';
+    const rawTl = (url.searchParams.get('tl') || 'vi').trim();
+    const tl: UiLang = isValidUiLang(rawTl) ? rawTl : 'vi';
+    const rawType = (url.searchParams.get('type') || (pathname === '/api/kanji' ? 'kanji' : 'word')).trim();
+    const type: 'word' | 'char' = rawType === 'kanji' || rawType === 'char' ? 'char' : 'word';
+
+    if (!q) {
+      sendJson(res, 400, { error: 'Tham số tra cứu q không hợp lệ.' });
       return true;
     }
-    if (type === 'kanji' && !isSingleKanji(q)) {
-      sendJson(res, 400, { error: 'Tra cứu Kanji yêu cầu đúng 1 chữ Hán.' });
+    if (type === 'char' && !isSingleKanji(q)) {
+      sendJson(res, 400, { error: 'Tra cứu ký tự Hán yêu cầu đúng 1 chữ Hán.' });
       return true;
     }
 
-    const cacheKey = `${type}:${q}`;
+    const cacheKey = `${lang}:${tl}:${type}:${q}`;
     const cached = kanjiCache.get(cacheKey);
     if (cached) {
-      if (type === 'kanji') {
+      if (type === 'char') {
         const mn = await getStoredMnemonic(cached.kanji || q);
         sendJson(res, 200, mn ? { ...cached, decomposition: mn.decomposition, mnemonic: mn.mnemonic } : cached);
       } else {
@@ -860,62 +1021,301 @@ export async function handleMediaRoutes(
       return true;
     }
 
-    if (type === 'word') {
-      const mRes = await fetchWithTimeout(
-        'https://mazii.net/api/search',
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ dict: 'javi', type: 'word', query: q, page: 1 }),
-        },
-        10_000
-      );
-      const data = mRes.ok ? await mRes.json() : null;
-      const w = data?.data?.[0];
-      if (w && w.means?.length) {
-        const result = {
-          type: 'word',
-          word: w.word || q,
-          reading: w.phonetic || '',
-          meanings: (w.means || []).map((m: any) => ({
-            kind: m.kind || '',
-            mean: m.mean || '',
-            examples: (m.examples || []).slice(0, 2),
-          })),
-        };
-        kanjiCache.set(cacheKey, result);
-        sendJson(res, 200, result);
-        return true;
-      }
+    const gSl = toGoogleTranslateLang(lang);
+    const gTl = toGoogleTranslateLang(tl);
 
-      const gUrl = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=ja&tl=vi&dt=t&q=${encodeURIComponent(
-        q
-      )}`;
+    // Helper: Google Translate dictionary lookup (returns main translation + POS dictionary entries + romanization)
+    const fetchGoogleDict = async (queryText: string) => {
+      const gUrl = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${encodeURIComponent(
+        gSl
+      )}&tl=${encodeURIComponent(gTl)}&dt=t&dt=bd&dt=rm&q=${encodeURIComponent(queryText)}`;
       const gRes = await fetchWithTimeout(gUrl, {}, 10_000);
       const gData = gRes.ok ? await gRes.json() : null;
-      const gMeaning = (gData?.[0] || []).map((item: any) => item[0]).join('').trim();
-      if (gMeaning) {
+      const mainTranslation = (gData?.[0] || [])
+        .map((item: any) => (typeof item?.[0] === 'string' ? item[0] : ''))
+        .join('')
+        .trim();
+      const romanization =
+        (gData?.[0] || [])
+          .map((item: any) => (typeof item?.[3] === 'string' ? item[3] : ''))
+          .find((s: string) => Boolean(s)) || '';
+
+      const meanings: Array<{ kind: string; mean: string; examples?: any[] }> = [];
+      if (Array.isArray(gData?.[1])) {
+        for (const group of gData[1]) {
+          const kind = typeof group?.[0] === 'string' ? group[0] : '';
+          const terms = Array.isArray(group?.[1]) ? group[1].slice(0, 5).join('; ') : '';
+          if (terms) {
+            meanings.push({ kind, mean: terms });
+          }
+        }
+      }
+      if (meanings.length === 0 && mainTranslation) {
+        meanings.push({ kind: '', mean: mainTranslation });
+      }
+      return { mainTranslation, romanization, meanings };
+    };
+
+    // === ENGLISH WORD LOOKUP (Free Dictionary API + Google Translate to targetLang) ===
+    if (lang === 'en') {
+      let ipa = '';
+      let audioUrl = '';
+      const dictMeanings: Array<{ kind: string; mean: string; examples?: any[] }> = [];
+      try {
+        const dRes = await fetchWithTimeout(
+          `https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(q.toLowerCase())}`,
+          {},
+          8_000
+        );
+        if (dRes.ok) {
+          const entries = await dRes.json();
+          const first = Array.isArray(entries) ? entries[0] : null;
+          if (first) {
+            const phonetics = Array.isArray(first.phonetics) ? first.phonetics : [];
+            ipa =
+              first.phonetic ||
+              phonetics.find((p: any) => typeof p?.text === 'string' && p.text.trim())?.text ||
+              '';
+            const rawAudio = phonetics.find((p: any) => typeof p?.audio === 'string' && p.audio.trim())?.audio || '';
+            if (rawAudio) {
+              audioUrl = rawAudio.startsWith('//') ? `https:${rawAudio}` : rawAudio;
+            }
+            for (const m of (first.meanings || []).slice(0, 3)) {
+              const defs = (m.definitions || []).slice(0, 2);
+              for (const def of defs) {
+                if (def?.definition) {
+                  dictMeanings.push({
+                    kind: m.partOfSpeech || '',
+                    mean: def.definition,
+                    examples: def.example ? [{ content: def.example, mean: '' }] : undefined,
+                  });
+                }
+              }
+            }
+          }
+        }
+      } catch {
+        // Fallback to Google Translate below
+      }
+
+      const combinedMeanings: Array<{ kind: string; mean: string; examples?: any[] }> = [];
+      if (tl !== 'en') {
+        try {
+          const gDict = await fetchGoogleDict(q);
+          for (const m of gDict.meanings.slice(0, 3)) {
+            combinedMeanings.push(m);
+          }
+        } catch {
+          // ignore
+        }
+      }
+      for (const m of dictMeanings.slice(0, tl === 'en' ? 4 : 2)) {
+        combinedMeanings.push(m);
+      }
+
+      if (combinedMeanings.length > 0 || ipa) {
         const result = {
           type: 'word',
+          lang: 'en',
           word: q,
-          reading: '',
-          meanings: [{ kind: 'cụm từ / thành ngữ', mean: gMeaning }],
+          reading: ipa,
+          ipa,
+          audioUrl: audioUrl || undefined,
+          meanings: combinedMeanings,
         };
         kanjiCache.set(cacheKey, result);
         sendJson(res, 200, result);
         return true;
       }
-
-      sendJson(res, 200, { query: q, notFound: true });
+      sendJson(res, 200, { query: q, lang: 'en', notFound: true });
       return true;
     }
 
+    // === KOREAN WORD LOOKUP (Google Translate Dict + Revised Romanization) ===
+    if (lang === 'ko') {
+      const localRoman = romanizeKorean(q);
+      try {
+        const gDict = await fetchGoogleDict(q);
+        if (gDict.meanings.length > 0) {
+          const result = {
+            type: 'word',
+            lang: 'ko',
+            word: q,
+            reading: gDict.romanization || localRoman,
+            romanization: gDict.romanization || localRoman,
+            meanings: gDict.meanings,
+          };
+          kanjiCache.set(cacheKey, result);
+          sendJson(res, 200, result);
+          return true;
+        }
+      } catch {
+        // ignore
+      }
+      sendJson(res, 200, {
+        type: 'word',
+        lang: 'ko',
+        word: q,
+        reading: localRoman,
+        romanization: localRoman,
+        meanings: [],
+        notFound: true,
+      });
+      return true;
+    }
+
+    // === CHINESE WORD & HANZI CHAR LOOKUP (pinyin-pro + Google Translate + shared kanji_mnemonics) ===
+    if (lang === 'zh') {
+      const py = pinyin(q, { toneType: 'symbol', nonZh: 'consecutive' }).trim();
+      if (type === 'char') {
+        const storedMn = await getStoredMnemonic(q);
+        let hanViet = '';
+        let strokes: number | string = '';
+        let compDetail: any[] = [];
+        let meaning = '';
+        try {
+          const mRes = await fetchWithTimeout(
+            'https://mazii.net/api/search',
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ dict: 'javi', type: 'kanji', query: q, page: 1 }),
+            },
+            6_000
+          );
+          if (mRes.ok) {
+            const mData = await mRes.json();
+            const k = mData?.results?.[0];
+            if (k) {
+              hanViet = (k.mean || '').toUpperCase();
+              strokes = k.stroke_count || '';
+              compDetail = k.compDetail || [];
+              if (tl === 'vi') {
+                meaning = (k.detail || '').split('\n')[0].replace(/^VD:.*/, '').trim();
+              }
+            }
+          }
+        } catch {
+          // Optional enrichment
+        }
+        if (!meaning && tl !== 'zh') {
+          try {
+            const gDict = await fetchGoogleDict(q);
+            meaning = gDict.mainTranslation;
+          } catch {
+            // ignore
+          }
+        }
+        const result = {
+          type: 'kanji',
+          lang: 'zh',
+          kanji: q,
+          pinyin: py,
+          hanViet: tl === 'vi' ? hanViet : '',
+          meaning: meaning || py,
+          fullDetail: '',
+          on: py,
+          kun: '',
+          jlpt: '',
+          strokes,
+          compDetail,
+          decomposition: storedMn?.decomposition || undefined,
+          mnemonic: storedMn?.mnemonic || undefined,
+        };
+        kanjiCache.set(cacheKey, result);
+        sendJson(res, 200, result);
+        return true;
+      }
+
+      try {
+        const gDict = await fetchGoogleDict(q);
+        if (gDict.meanings.length > 0 || py) {
+          const result = {
+            type: 'word',
+            lang: 'zh',
+            word: q,
+            reading: py,
+            pinyin: py,
+            meanings: gDict.meanings,
+          };
+          kanjiCache.set(cacheKey, result);
+          sendJson(res, 200, result);
+          return true;
+        }
+      } catch {
+        // ignore
+      }
+      sendJson(res, 200, { query: q, lang: 'zh', reading: py, notFound: true });
+      return true;
+    }
+
+    // === JAPANESE WORD & KANJI LOOKUP (Mazii + Google Translate to targetLang + kanji_mnemonics) ===
+    if (type === 'word') {
+      const maziiDict = tl === 'en' ? 'jaen' : 'javi';
+      if (tl === 'vi' || tl === 'en') {
+        try {
+          const mRes = await fetchWithTimeout(
+            'https://mazii.net/api/search',
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ dict: maziiDict, type: 'word', query: q, page: 1 }),
+            },
+            10_000
+          );
+          const data = mRes.ok ? await mRes.json() : null;
+          const w = data?.data?.[0];
+          if (w && w.means?.length) {
+            const result = {
+              type: 'word',
+              lang: 'ja',
+              word: w.word || q,
+              reading: w.phonetic || '',
+              meanings: (w.means || []).map((m: any) => ({
+                kind: m.kind || '',
+                mean: m.mean || '',
+                examples: (m.examples || []).slice(0, 2),
+              })),
+            };
+            kanjiCache.set(cacheKey, result);
+            sendJson(res, 200, result);
+            return true;
+          }
+        } catch {
+          // Fallback to Google Translate below
+        }
+      }
+
+      try {
+        const gDict = await fetchGoogleDict(q);
+        if (gDict.meanings.length > 0) {
+          const result = {
+            type: 'word',
+            lang: 'ja',
+            word: q,
+            reading: gDict.romanization || '',
+            meanings: gDict.meanings,
+          };
+          kanjiCache.set(cacheKey, result);
+          sendJson(res, 200, result);
+          return true;
+        }
+      } catch {
+        // ignore
+      }
+
+      sendJson(res, 200, { query: q, lang: 'ja', notFound: true });
+      return true;
+    }
+
+    // Japanese single Kanji lookup
+    const maziiKanjiDict = tl === 'en' ? 'jaen' : 'javi';
     const mRes = await fetchWithTimeout(
       'https://mazii.net/api/search',
       {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ dict: 'javi', type: 'kanji', query: q, page: 1 }),
+        body: JSON.stringify({ dict: maziiKanjiDict, type: 'kanji', query: q, page: 1 }),
       },
       10_000
     );
@@ -932,11 +1332,21 @@ export async function handleMediaRoutes(
     }
 
     const storedMn = await getStoredMnemonic(k.kanji || q);
+    let localizedMeaning = (k.detail || '').split('\n')[0].replace(/^VD:.*/, '').trim();
+    if (tl !== 'vi' && tl !== 'en') {
+      try {
+        const gDict = await fetchGoogleDict(q);
+        if (gDict.mainTranslation) localizedMeaning = gDict.mainTranslation;
+      } catch {
+        // keep default
+      }
+    }
     const result = {
       type: 'kanji',
+      lang: 'ja',
       kanji: k.kanji || q,
-      hanViet: (k.mean || '').toUpperCase(),
-      meaning: (k.detail || '').split('\n')[0].replace(/^VD:.*/, '').trim(),
+      hanViet: tl === 'vi' ? (k.mean || '').toUpperCase() : '',
+      meaning: localizedMeaning,
       fullDetail: k.detail || '',
       on: k.on || '',
       kun: k.kun || '',

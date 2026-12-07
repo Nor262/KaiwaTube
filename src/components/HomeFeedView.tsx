@@ -2,6 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { RefreshCw, Trash2 } from 'lucide-react';
 import { YouTubeSearchPlaylist, YouTubeSearchVideo } from '../types';
 import { fetchHomeFeedApi } from '../services/api';
+import { useI18n } from '../i18n/I18nContext';
+import { LEARN_LANGUAGES, type LearnLang } from '../i18n/languages';
 import {
   ToggleFavoritePayload,
   YouTubePlaylistCard,
@@ -47,6 +49,7 @@ export const HomeFeedView: React.FC<HomeFeedViewProps> = ({
   favoriteKeys,
   onToggleFavorite,
 }) => {
+  const { learnLang, setLearnLang, t } = useI18n();
   const [topic, setTopic] = useState('all');
   const [categories, setCategories] = useState(DEFAULT_CATEGORIES);
   const [videos, setVideos] = useState<YouTubeSearchVideo[]>([]);
@@ -54,11 +57,11 @@ export const HomeFeedView: React.FC<HomeFeedViewProps> = ({
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState('');
 
-  const loadTopic = async (targetTopic: string) => {
+  const loadTopic = async (targetTopic: string, targetLearnLang: LearnLang) => {
     setLoading(true);
     setErrorMsg('');
     try {
-      const data = await fetchHomeFeedApi(targetTopic);
+      const data = await fetchHomeFeedApi(targetTopic, targetLearnLang);
       if (Array.isArray(data.categories) && data.categories.length > 0) {
         setCategories(data.categories);
       }
@@ -72,8 +75,13 @@ export const HomeFeedView: React.FC<HomeFeedViewProps> = ({
   };
 
   useEffect(() => {
-    loadTopic(topic);
-  }, [topic]);
+    loadTopic(topic, learnLang);
+  }, [topic, learnLang]);
+
+  const handleSelectLearnLang = (nextLang: LearnLang) => {
+    setLearnLang(nextLang);
+    setTopic('all');
+  };
 
   const activeCategoryLabel =
     categories.find((c) => c.id === topic)?.label || 'Tất cả';
@@ -82,10 +90,33 @@ export const HomeFeedView: React.FC<HomeFeedViewProps> = ({
     <div className="flex-1 flex flex-col min-h-0 bg-[var(--bg)] overflow-y-auto">
       {/* Sticky Minimal Nor Filter Tab Bar */}
       <div className="sticky top-0 z-20 bg-[var(--bg)] border-b border-[var(--border)]">
+        <div className="nor-workspace flex items-center gap-3 pt-2.5 pb-1.5 overflow-x-auto no-scrollbar border-b border-[var(--border)]/60">
+          <span className="osd text-[10px] shrink-0 text-[var(--muted)]">{t('learningLangLabel')}:</span>
+          {(['ja', 'en', 'ko', 'zh'] as LearnLang[]).map((code) => {
+            const meta = LEARN_LANGUAGES[code];
+            const active = learnLang === code;
+            return (
+              <button
+                key={code}
+                type="button"
+                onClick={() => handleSelectLearnLang(code)}
+                data-testid={`home-lang-${code}`}
+                aria-pressed={active}
+                className={`px-2.5 py-1 text-xs font-medium border transition-colors shrink-0 ${
+                  active
+                    ? 'bg-[var(--text)] text-[var(--bg)] border-[var(--text)]'
+                    : 'bg-transparent text-[var(--muted)] border-[var(--border)] hover:text-[var(--text)]'
+                }`}
+              >
+                {meta.shortLabel} · {meta.nativeName}
+              </button>
+            );
+          })}
+        </div>
         <div
           className="nor-workspace flex items-center gap-6 overflow-x-auto no-scrollbar"
           role="group"
-          aria-label="Chủ đề học tiếng Nhật"
+          aria-label={t('learningLangLabel')}
         >
           {categories.map((cat) => {
             const active = topic === cat.id;
@@ -109,8 +140,10 @@ export const HomeFeedView: React.FC<HomeFeedViewProps> = ({
         {/* Page Heading */}
         <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[var(--border)] pb-4">
           <div>
-            <span className="osd rec block mb-1">KHO VIDEO · {activeCategoryLabel}</span>
-            <h2 className="m-0">Học tiếng Nhật qua video</h2>
+            <span className="osd rec block mb-1">
+              {LEARN_LANGUAGES[learnLang].nativeName} · {activeCategoryLabel}
+            </span>
+            <h2 className="m-0">{t('navWatch')}</h2>
           </div>
           {!loading && (
             <span className="osd tabular-nums">
@@ -173,7 +206,7 @@ export const HomeFeedView: React.FC<HomeFeedViewProps> = ({
             <span>{errorMsg}</span>
             <button
               type="button"
-              onClick={() => loadTopic(topic)}
+              onClick={() => loadTopic(topic, learnLang)}
               className="btn btn--danger"
             >
               <RefreshCw className="w-4 h-4" strokeWidth={1.5} />

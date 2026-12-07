@@ -8,6 +8,7 @@ import {
   parsePositiveIntId,
   sanitizeText,
 } from './security.js';
+import { isValidLearnLang, isValidUiLang } from '../src/i18n/languages.js';
 
 const MAX_SUBTITLE_BODY_BYTES = 4 * 1024 * 1024;
 const ALLOWED_SUB_SOURCE_TYPES = new Set(['ai_merged', 'uploaded']);
@@ -35,6 +36,8 @@ function serializeCommunityTrack(row: Record<string, any>) {
     videoId: row.video_id,
     title: row.title,
     sourceType: row.source_type,
+    sourceLang: isValidLearnLang(row.source_lang) ? row.source_lang : 'ja',
+    targetLang: isValidUiLang(row.target_lang) ? row.target_lang : 'vi',
     authorId: row.author_id != null ? Number(row.author_id) : null,
     authorName: row.author_name,
     cueCount: Number(row.cue_count),
@@ -51,6 +54,8 @@ function serializePersonalTrack(row: Record<string, any>) {
     videoId: row.video_id,
     title: row.title,
     sourceType: row.source_type,
+    sourceLang: isValidLearnLang(row.source_lang) ? row.source_lang : 'ja',
+    targetLang: isValidUiLang(row.target_lang) ? row.target_lang : 'vi',
     cueCount: Number(row.cue_count),
     createdAt: normalizeDbTimestamp(row.created_at),
     updatedAt: normalizeDbTimestamp(row.updated_at),
@@ -117,8 +122,8 @@ export async function handleSubtitleRoutes(
     const user = await getAuthUser(req);
 
     const communityRows = await db.queryAll<Record<string, any>>(
-      `SELECT cs.id, cs.video_id, cs.title, cs.source_type, cs.author_id, cs.author_name,
-              cs.cues_json, cs.cue_count, cs.created_at, cs.updated_at,
+      `SELECT cs.id, cs.video_id, cs.title, cs.source_type, cs.source_lang, cs.target_lang,
+              cs.author_id, cs.author_name, cs.cues_json, cs.cue_count, cs.created_at, cs.updated_at,
               (SELECT COUNT(*) FROM ${reportsTable} r WHERE r.community_sub_id = cs.id) AS report_count
        FROM ${communityTable} cs
        WHERE cs.video_id = ?
@@ -131,7 +136,8 @@ export async function handleSubtitleRoutes(
     let personal: ReturnType<typeof serializePersonalTrack>[] = [];
     if (user) {
       const userRows = await db.queryAll<Record<string, any>>(
-        `SELECT id, video_id, title, source_type, cues_json, cue_count, created_at, updated_at
+        `SELECT id, video_id, title, source_type, source_lang, target_lang,
+                cues_json, cue_count, created_at, updated_at
          FROM ${userSubTable}
          WHERE user_id = ? AND video_id = ?
          ORDER BY updated_at DESC LIMIT 20`,
@@ -162,19 +168,23 @@ export async function handleSubtitleRoutes(
     }
 
     const cues = validateAndNormalizeCues(body.cues);
+    const sourceLang = isValidLearnLang(body.sourceLang) ? body.sourceLang : 'ja';
+    const targetLang = isValidUiLang(body.targetLang) ? body.targetLang : 'vi';
     await db.execute(
-      `INSERT INTO ${userSubTable} (user_id, video_id, title, source_type, cues_json, cue_count, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+      `INSERT INTO ${userSubTable} (user_id, video_id, title, source_type, source_lang, target_lang, cues_json, cue_count, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
        ON CONFLICT(user_id, video_id, source_type) DO UPDATE SET
          title = excluded.title,
+         source_lang = excluded.source_lang,
+         target_lang = excluded.target_lang,
          cues_json = excluded.cues_json,
          cue_count = excluded.cue_count,
          updated_at = CURRENT_TIMESTAMP`,
-      [user.id, videoId, title, sourceType, JSON.stringify(cues), cues.length]
+      [user.id, videoId, title, sourceType, sourceLang, targetLang, JSON.stringify(cues), cues.length]
     );
 
     const saved = (await db.queryOne<Record<string, any>>(
-      `SELECT id, video_id, title, source_type, cues_json, cue_count, created_at, updated_at
+      `SELECT id, video_id, title, source_type, source_lang, target_lang, cues_json, cue_count, created_at, updated_at
        FROM ${userSubTable} WHERE user_id = ? AND video_id = ? AND source_type = ?`,
       [user.id, videoId, sourceType]
     )) as Record<string, any>;
@@ -233,15 +243,17 @@ export async function handleSubtitleRoutes(
     }
 
     const cues = validateAndNormalizeCues(body.cues);
+    const sourceLang = isValidLearnLang(body.sourceLang) ? body.sourceLang : 'ja';
+    const targetLang = isValidUiLang(body.targetLang) ? body.targetLang : 'vi';
     const authorName = sanitizeText(user.displayName || user.username, 80) || user.username;
     const insertedId = await db.insertReturningId(
-      `INSERT INTO ${communityTable} (video_id, title, source_type, author_id, author_name, cues_json, cue_count)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      [videoId, title, sourceType, user.id, authorName, JSON.stringify(cues), cues.length]
+      `INSERT INTO ${communityTable} (video_id, title, source_type, source_lang, target_lang, author_id, author_name, cues_json, cue_count)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [videoId, title, sourceType, sourceLang, targetLang, user.id, authorName, JSON.stringify(cues), cues.length]
     );
 
     const created = (await db.queryOne<Record<string, any>>(
-      `SELECT id, video_id, title, source_type, author_id, author_name, cues_json, cue_count, created_at, updated_at
+      `SELECT id, video_id, title, source_type, source_lang, target_lang, author_id, author_name, cues_json, cue_count, created_at, updated_at
        FROM ${communityTable} WHERE id = ?`,
       [insertedId]
     )) as Record<string, any>;
