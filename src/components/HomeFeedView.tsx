@@ -117,7 +117,7 @@ export const HomeFeedView: React.FC<HomeFeedViewProps> = ({
     <div className="flex-1 flex flex-col min-h-0 bg-[var(--bg)] overflow-y-auto">
       {/* Sticky Quiet Category Bar + Learning Language Selector */}
       <div className="sticky top-0 z-20 bg-[var(--header-bg)] backdrop-blur-md border-b border-[var(--border)]">
-        <div className="kt-workspace pt-2.5 pb-1.5 flex items-center gap-2 overflow-x-auto no-scrollbar border-b border-[var(--border)]/60">
+        <div className="kt-workspace pt-2.5 pb-1 flex items-center gap-2 overflow-x-auto no-scrollbar">
           <span className="text-[11px] font-medium shrink-0 text-[var(--muted)]">{t('learningLangLabel')}:</span>
           {(['ja', 'en', 'ko', 'zh'] as LearnLang[]).map((code) => {
             const meta = LEARN_LANGUAGES[code];

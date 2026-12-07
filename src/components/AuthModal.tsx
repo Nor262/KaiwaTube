@@ -312,7 +312,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             </div>
           ) : (
             <form onSubmit={handleSubmit} className="space-y-4">
-              <div className="kt-tabs" role="tablist" aria-label="Chọn hình thức xác thực">
+              <div className="flex items-center gap-2 pb-2 border-b border-[var(--border)]" role="tablist" aria-label="Chọn hình thức xác thực">
                 <button
                   type="button"
                   role="tab"
@@ -321,7 +321,11 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     setTab('login');
                     setError(null);
                   }}
-                  className="kt-tab"
+                  className={`px-3 py-1.5 rounded-[8px] border text-[13px] font-medium transition-colors cursor-pointer ${
+                    tab === 'login'
+                      ? 'bg-[var(--surface-2)] border-[var(--border-strong)] text-[var(--text)]'
+                      : 'bg-transparent border-transparent text-[var(--muted)] hover:text-[var(--text)]'
+                  }`}
                 >
                   Đăng nhập
                 </button>
@@ -333,7 +337,11 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     setTab('register');
                     setError(null);
                   }}
-                  className="kt-tab"
+                  className={`px-3 py-1.5 rounded-[8px] border text-[13px] font-medium transition-colors cursor-pointer ${
+                    tab === 'register'
+                      ? 'bg-[var(--surface-2)] border-[var(--border-strong)] text-[var(--text)]'
+                      : 'bg-transparent border-transparent text-[var(--muted)] hover:text-[var(--text)]'
+                  }`}
                 >
                   Đăng ký tài khoản
                 </button>

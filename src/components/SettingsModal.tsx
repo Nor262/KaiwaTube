@@ -118,14 +118,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         </div>
 
         {/* Clean 2-Tab Navigation */}
-        <div className="px-5 pt-3 border-b border-[var(--border)] flex items-center gap-2 bg-[var(--bg)]">
+        <div className="px-5 py-2.5 border-b border-[var(--border)] flex items-center gap-2 bg-[var(--bg)]">
           <button
             type="button"
             onClick={() => setActiveTab('general')}
-            className={`inline-flex items-center gap-2 px-3.5 py-2 text-[13px] font-medium border-b-2 transition-colors cursor-pointer ${
+            className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-[8px] border text-[13px] font-medium transition-colors cursor-pointer ${
               activeTab === 'general'
-                ? 'border-[var(--accent)] text-[var(--text)]'
-                : 'border-transparent text-[var(--muted)] hover:text-[var(--text)]'
+                ? 'bg-[var(--surface-2)] border-[var(--border-strong)] text-[var(--text)]'
+                : 'bg-transparent border-transparent text-[var(--muted)] hover:text-[var(--text)]'
             }`}
           >
             <Globe className="w-4 h-4" strokeWidth={1.6} />
@@ -134,10 +134,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           <button
             type="button"
             onClick={() => setActiveTab('ai')}
-            className={`inline-flex items-center gap-2 px-3.5 py-2 text-[13px] font-medium border-b-2 transition-colors cursor-pointer ${
+            className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-[8px] border text-[13px] font-medium transition-colors cursor-pointer ${
               activeTab === 'ai'
-                ? 'border-[var(--accent)] text-[var(--text)]'
-                : 'border-transparent text-[var(--muted)] hover:text-[var(--text)]'
+                ? 'bg-[var(--surface-2)] border-[var(--border-strong)] text-[var(--text)]'
+                : 'bg-transparent border-transparent text-[var(--muted)] hover:text-[var(--text)]'
             }`}
           >
             <Sparkles className="w-4 h-4" strokeWidth={1.6} />
