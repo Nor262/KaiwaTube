@@ -64,7 +64,7 @@ export const WordPopover: React.FC<WordPopoverProps> = ({
   targetLang = 'vi',
   uiLang = 'vi',
   geminiApiKey = '',
-  geminiModel = 'gemini-2.5-flash',
+  geminiModel = 'gemini-3.5-flash-lite',
   isPinned = false,
   onTogglePin,
   onMouseEnter,

@@ -1,4 +1,5 @@
 import { DEFAULT_EXTENSION_SETTINGS, ExtensionSettings } from '../types';
+import { resolveActiveGeminiModel } from './subtitleMerger';
 
 const STORAGE_KEY = 'kaiwatube_watch_settings_v1';
 
@@ -15,6 +16,7 @@ export async function loadExtensionSettings(): Promise<ExtensionSettings> {
   if (!merged.apiBaseUrl || merged.apiBaseUrl === 'https://kaiwatube.vercel.app') {
     merged.apiBaseUrl = DEFAULT_EXTENSION_SETTINGS.apiBaseUrl;
   }
+  merged.geminiModel = resolveActiveGeminiModel(merged.geminiModel);
   return merged;
 }
 

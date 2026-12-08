@@ -180,7 +180,7 @@ export const InteractiveJapaneseText: React.FC<InteractiveJapaneseTextProps> = R
     const handleLoadKanjiMnemonic = async (k: KanjiInfo) => {
       const effectiveKey = apiKey || localStorage.getItem('nihongo_gemini_key') || '';
       const effectiveModel =
-        geminiModel || localStorage.getItem('nihongo_gemini_model') || 'gemini-2.5-flash';
+        geminiModel || localStorage.getItem('nihongo_gemini_model') || 'gemini-3.5-flash-lite';
       setMnemonicLoadingChar(k.kanji);
       setMnemonicError(null);
 

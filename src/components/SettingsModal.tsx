@@ -12,6 +12,11 @@ import {
   EyeOff,
 } from 'lucide-react';
 import { DiscoveredModel, fetchGeminiModels } from '../services/gemini';
+import {
+  DEFAULT_GEMINI_MODEL,
+  RECOMMENDED_GEMINI_MODELS,
+  resolveActiveGeminiModel,
+} from '../services/subtitleMerger';
 import { isValidGeminiModelId } from '../utils/aiSecurity';
 import { useI18n } from '../i18n/I18nContext';
 import { UI_LANG_OPTIONS, type UiLang } from '../i18n/languages';
@@ -55,7 +60,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   React.useEffect(() => {
     if (isOpen) {
       setApiKey(initialApiKey);
-      setGeminiModel(initialModel);
+      setGeminiModel(resolveActiveGeminiModel(initialModel));
       setModelError(null);
       setShowApiKey(false);
     }
@@ -349,10 +354,47 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         );
                       })
                   ) : (
-                    <div className="kt-empty py-5">
-                      <p className="m-0 text-[12.5px] text-[var(--muted)]">
-                        Chưa có danh sách model đã quét.
-                      </p>
+                    <div className="space-y-2">
+                      <div className="text-[11.5px] text-[var(--muted)]">
+                        Model đề xuất (bấm để chọn nhanh, hoặc bấm "Quét từ API Key"):
+                      </div>
+                      {RECOMMENDED_GEMINI_MODELS.map((m) => {
+                        const isSelected = geminiModel === m.id;
+                        return (
+                          <button
+                            type="button"
+                            key={m.id}
+                            aria-pressed={isSelected}
+                            onClick={() => setGeminiModel(m.id)}
+                            className={`w-full text-left p-2.5 rounded-[10px] border flex items-center justify-between gap-3 cursor-pointer transition-colors duration-150 ${
+                              isSelected
+                                ? 'bg-[var(--surface-raised)] border-[var(--border-strong)]'
+                                : 'bg-[var(--surface)] border-[var(--border)] hover:border-[var(--border-strong)]'
+                            }`}
+                          >
+                            <div className="space-y-0.5 min-w-0 flex-1">
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <span className="text-[13px] font-medium text-[var(--text)] truncate">
+                                  {m.name}
+                                </span>
+                                <span className="kt-badge font-mono text-[11px]">{m.id}</span>
+                              </div>
+                              <div className="text-[11.5px] text-[var(--muted)] line-clamp-1">
+                                {m.description}
+                              </div>
+                            </div>
+                            <div
+                              className={`w-5 h-5 rounded-full border flex items-center justify-center shrink-0 ${
+                                isSelected
+                                  ? 'border-transparent bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)]'
+                                  : 'border-[var(--border-strong)]'
+                              }`}
+                            >
+                              {isSelected && <Check className="w-3 h-3" strokeWidth={2} />}
+                            </div>
+                          </button>
+                        );
+                      })}
                     </div>
                   )}
                 </div>
@@ -370,7 +412,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       setGeminiModel(e.target.value);
                       if (modelError) setModelError(null);
                     }}
-                    placeholder="gemini-2.5-flash"
+                    placeholder={DEFAULT_GEMINI_MODEL}
                     className="kt-input font-mono text-[13px]"
                   />
                   {modelError && (
@@ -394,7 +436,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             <button
               type="button"
               onClick={() => {
-                const candidateModel = geminiModel.trim() || 'gemini-2.5-flash';
+                const candidateModel = geminiModel.trim() || DEFAULT_GEMINI_MODEL;
                 if (!isValidGeminiModelId(candidateModel)) {
                   setModelError('Tên model không hợp lệ (chỉ cho phép chữ, số, ., _, -).');
                   setActiveTab('ai');

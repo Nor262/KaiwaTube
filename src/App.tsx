@@ -90,6 +90,10 @@ import { SubtitleControlBar } from './components/SubtitleControlBar';
 import { AnalysisTabPanel } from './components/AnalysisTabPanel';
 import { SettingsModal } from './components/SettingsModal';
 import { CustomSelect } from './components/CustomSelect';
+import {
+  DEFAULT_GEMINI_MODEL,
+  resolveActiveGeminiModel,
+} from './services/subtitleMerger';
 import { KaiwaLogo } from './components/KaiwaLogo';
 import {
   THEME_STORAGE_KEY,
@@ -233,7 +237,7 @@ export function App() {
     () => localStorage.getItem('nihongo_gemini_key') || ''
   );
   const [geminiModel, setGeminiModel] = useState(
-    () => localStorage.getItem('nihongo_gemini_model') || 'gemini-2.5-flash'
+    () => resolveActiveGeminiModel(localStorage.getItem('nihongo_gemini_model')) || DEFAULT_GEMINI_MODEL
   );
   const [selectedCue, setSelectedCue] = useState<SubtitleCue | null>(null);
   const [analysis, setAnalysis] = useState<JapaneseAnalysisResult | null>(null);

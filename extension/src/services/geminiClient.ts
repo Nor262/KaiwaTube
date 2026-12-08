@@ -1,6 +1,15 @@
 import { JapaneseAnalysisResult, SubtitleCue } from '../types';
 import { bgFetchJson, translateBatch } from './kaiwatubeApi';
 import { normalizeSubtitleCueTimings } from './subtitleTiming';
+import {
+  DEFAULT_GEMINI_MODEL,
+  buildIndexedSubtitleLines,
+  getLangMergeRulesHint,
+  heuristicGroupWindow,
+  joinSubtitleFragments,
+  normalizeAndClampGroups,
+  resolveActiveGeminiModel,
+} from './subtitleMerger';
 import { LEARN_LANGUAGES, UI_LANG_OPTIONS, type LearnLang, type UiLang } from '../i18n/languages';
 
 function getUiLangName(tl: UiLang): string {
@@ -39,7 +48,7 @@ async function callGeminiJson(
   maxOutputTokens = 4096
 ): Promise<any> {
   const cleanKey = apiKey.trim();
-  const cleanModel = (model || 'gemini-2.5-flash').trim();
+  const cleanModel = resolveActiveGeminiModel(model);
   if (!cleanKey || /[\r\n\s]/.test(cleanKey)) {
     throw new Error('Vui lòng nhập Gemini API Key hợp lệ trong popup KaiwaTube Watch.');
   }
@@ -81,7 +90,7 @@ async function callGeminiJson(
 export async function analyzeSentenceWithGemini(
   apiKey: string,
   text: string,
-  model = 'gemini-2.5-flash',
+  model = DEFAULT_GEMINI_MODEL,
   sourceLang: LearnLang = 'ja',
   targetLang: UiLang = 'vi'
 ): Promise<JapaneseAnalysisResult> {
@@ -182,7 +191,7 @@ function joinJapaneseFragments(fragments: string[]): string {
 export async function mergeSubtitlesWithGemini(
   apiKey: string,
   rawCues: SubtitleCue[],
-  model = 'gemini-2.5-flash',
+  model = DEFAULT_GEMINI_MODEL,
   onProgress?: (msg: string) => void,
   sourceLang: LearnLang = 'ja',
   targetLang: UiLang = 'vi'
@@ -190,50 +199,51 @@ export async function mergeSubtitlesWithGemini(
   const clean = normalizeSubtitleCueTimings(rawCues);
   if (!clean.length) throw new Error('Không có câu phụ đề nào để gộp.');
 
-  const WINDOW_SIZE = 120;
+  const activeModel = resolveActiveGeminiModel(model);
+  const WINDOW_SIZE = 70;
   const groups: Array<[number, number]> = [];
   let cursor = 0;
-  const srcName = LEARN_LANGUAGES[sourceLang]?.englishName || 'Japanese';
-  const joinWithSpace = sourceLang === 'en' || sourceLang === 'ko';
+  const srcMeta = LEARN_LANGUAGES[sourceLang] || LEARN_LANGUAGES.ja;
+  const langRuleHint = getLangMergeRulesHint(sourceLang);
 
   while (cursor < clean.length) {
     const windowEnd = Math.min(clean.length - 1, cursor + WINDOW_SIZE - 1);
-    onProgress?.(`AI grouping (${cursor + 1}–${windowEnd + 1}/${clean.length})...`);
+    onProgress?.(`AI đang gom câu ${srcMeta.shortLabel} (${cursor + 1}–${windowEnd + 1}/${clean.length})...`);
 
-    const lines = clean
-      .slice(cursor, windowEnd + 1)
-      .map((c, idx) => `[${cursor + idx}] ${sanitizePromptText(c.ja, 300)}`)
-      .join('\n');
+    const lines = buildIndexedSubtitleLines(clean, cursor, windowEnd, sanitizePromptText);
 
-    const prompt = `Group consecutive ${srcName} subtitle fragments from [${cursor}] to [${windowEnd}] into complete natural sentences.
+    const prompt = `You are a ${srcMeta.englishName} YouTube subtitle editor.
 ${wrapUntrustedBlock('subtitle_lines', lines)}
-Cover all indices from ${cursor} to ${windowEnd} contiguously with no gaps or overlaps.
+Task: ${langRuleHint}
+- Usually 1–5 lines per sentence; NEVER merge across long pauses (pause >= 1.8s).
+- Keep [♪]/[Music]/[音楽]/[박수]/[音乐] standalone.
+- Cover ALL indices from ${cursor} to ${windowEnd} contiguously with no gaps or overlaps.
 Return ONLY JSON: {"groups": [[startIndex, endIndex], ...]}`;
 
-    const parsed = await callGeminiJson(apiKey, model, prompt, 4096);
-    const rawGroups: Array<[number, number]> = Array.isArray(parsed?.groups) ? parsed.groups : [];
-    const validGroups = rawGroups
-      .filter((g) => Array.isArray(g) && g.length === 2 && Number.isFinite(g[0]) && Number.isFinite(g[1]))
-      .map(([a, b]): [number, number] => [Math.max(cursor, Math.floor(a)), Math.min(windowEnd, Math.floor(b))])
-      .filter(([a, b]) => b >= a);
+    let repaired: Array<[number, number]>;
+    try {
+      const parsed = await callGeminiJson(apiKey, activeModel, prompt, 4096);
+      repaired = normalizeAndClampGroups(parsed?.groups, clean, cursor, windowEnd, sourceLang);
+    } catch (err: any) {
+      const msg = String(err?.message || '');
+      if (/API_KEY|API key|401|403|permission|invalid.*key|not found/i.test(msg)) {
+        throw err;
+      }
+      repaired = heuristicGroupWindow(clean, cursor, windowEnd, sourceLang);
+    }
 
-    if (!validGroups.length) {
-      for (let i = cursor; i <= windowEnd; i++) groups.push([i, i]);
+    const isLast = windowEnd === clean.length - 1;
+    if (isLast || repaired.length <= 1) {
+      groups.push(...repaired);
       cursor = windowEnd + 1;
     } else {
-      const isLast = windowEnd === clean.length - 1;
-      if (isLast || validGroups.length <= 1) {
-        groups.push(...validGroups);
-        cursor = windowEnd + 1;
-      } else {
-        const kept = validGroups.slice(0, -1);
-        groups.push(...kept);
-        cursor = Math.max(cursor + 1, kept[kept.length - 1][1] + 1);
-      }
+      const kept = repaired.slice(0, -1);
+      groups.push(...kept);
+      cursor = Math.max(cursor + 1, kept[kept.length - 1][1] + 1);
     }
   }
 
-  onProgress?.(`Translating ${groups.length} merged sentences...`);
+  onProgress?.(`Đang dịch ${groups.length} câu (${srcMeta.shortLabel} → ${targetLang.toUpperCase()})...`);
   const merged = normalizeSubtitleCueTimings(
     groups.map(([a, b], idx) => {
       const slice = clean.slice(a, b + 1);
@@ -241,9 +251,10 @@ Return ONLY JSON: {"groups": [[startIndex, endIndex], ...]}`;
         id: `ai-${Math.round(slice[0].start * 1000)}-${idx}`,
         start: slice[0].start,
         end: Math.max(slice[0].start, slice[slice.length - 1].end),
-        ja: joinWithSpace
-          ? slice.map((c) => c.ja.trim()).filter(Boolean).join(' ')
-          : joinJapaneseFragments(slice.map((c) => c.ja)),
+        ja: joinSubtitleFragments(
+          slice.map((c) => c.ja),
+          sourceLang
+        ),
         lang: sourceLang,
         targetLang,
       };
@@ -266,7 +277,7 @@ export async function generateKanjiMnemonicWithGemini(
   kanji: string,
   hanViet: string,
   meaning: string,
-  model = 'gemini-2.5-flash',
+  model = DEFAULT_GEMINI_MODEL,
   targetLang: UiLang = 'vi'
 ): Promise<{ decomposition: string; mnemonic: string }> {
   const tlName = getUiLangName(targetLang);

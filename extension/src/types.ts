@@ -51,7 +51,7 @@ export const DEFAULT_EXTENSION_SETTINGS: ExtensionSettings = {
   sourceLangPreference: 'auto',
   apiBaseUrl: 'https://kaiwatube.hostbynor.id.vn',
   geminiApiKey: '',
-  geminiModel: 'gemini-2.5-flash',
+  geminiModel: 'gemini-3.5-flash-lite',
 };
 
 export function resolveTargetLang(settings: Pick<ExtensionSettings, 'uiLang' | 'targetLangSetting'>): UiLang {

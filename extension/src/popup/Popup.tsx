@@ -182,7 +182,7 @@ export const Popup: React.FC = () => {
             type="text"
             value={settings.geminiModel}
             onChange={(e) => update({ geminiModel: e.target.value })}
-            placeholder="gemini-2.5-flash"
+            placeholder="gemini-3.5-flash-lite"
             className="w-full px-2.5 py-1.5 rounded-lg bg-[#1d1d1d] border border-white/10 text-white focus:outline-none focus:border-[#e50914]"
           />
         </label>
