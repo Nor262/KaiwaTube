@@ -38,6 +38,9 @@ test('buildAppCspHeader permits iframe embedding and Nor Google Fonts while enfo
   assert.match(prodCsp, /default-src 'self'/);
   assert.match(prodCsp, /style-src[^;]*https:\/\/fonts\.googleapis\.com/);
   assert.match(prodCsp, /font-src[^;]*https:\/\/fonts\.gstatic\.com/);
+  assert.match(prodCsp, /script-src[^;]*https:\/\/static\.cloudflareinsights\.com/);
+  assert.match(prodCsp, /connect-src[^;]*https:\/\/cloudflareinsights\.com/);
+  assert.doesNotMatch(prodCsp, /hostbynor\.id\.vn/);
   assert.doesNotMatch(prodCsp, /frame-ancestors/);
   assert.doesNotMatch(prodCsp, /\bws:/);
   assert.doesNotMatch(prodCsp, /\bwss:/);
