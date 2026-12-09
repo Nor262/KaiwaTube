@@ -513,12 +513,14 @@ export function alignVerbatimSentences(
 
   let cursor = 0;
   let matchedCount = 0;
+  let totalAiChars = 0;
   const aligned: AlignedSentence[] = [];
   const LOOKAHEAD = 14;
 
   for (const item of cleanedInputs) {
     const sChars = extractAlignableChars(item.text);
     if (sChars.length === 0) continue;
+    totalAiChars += sChars.length;
 
     let firstSlotIdx = -1;
     let lastSlotIdx = -1;
@@ -575,7 +577,8 @@ export function alignVerbatimSentences(
   }
 
   const coverage = matchedCount / timeline.length;
-  if (aligned.length === 0 || coverage < 0.85) {
+  const precision = totalAiChars > 0 ? matchedCount / totalAiChars : 0;
+  if (aligned.length === 0 || coverage < 0.85 || precision < 0.85) {
     return { ok: false, coverage, aligned: [] };
   }
 
@@ -594,6 +597,38 @@ export function alignVerbatimSentences(
   }
 
   return { ok: true, coverage, aligned };
+}
+
+/**
+ * Decides which aligned items from the current window to emit and where to set the
+ * next window cursor. Prevents duplicating prefix sentences when a boundary cue was
+ * split into multiple aligned items.
+ */
+export function commitAlignedWindowWithOverlap(
+  windowAligned: AlignedSentence[],
+  cursor: number,
+  windowEnd: number,
+  isLastOrFollowedByNonSpeech: boolean
+): { emit: AlignedSentence[]; nextCursor: number } {
+  if (isLastOrFollowedByNonSpeech || windowAligned.length <= 1) {
+    return { emit: windowAligned, nextCursor: windowEnd + 1 };
+  }
+
+  let cutIdx = windowAligned.length - 1;
+  let rewindCue = windowAligned[cutIdx].startCueIndex;
+  while (cutIdx > 0 && windowAligned[cutIdx - 1].endCueIndex >= rewindCue) {
+    cutIdx -= 1;
+    rewindCue = Math.min(rewindCue, windowAligned[cutIdx].startCueIndex);
+  }
+
+  if (cutIdx > 0 && rewindCue > cursor && rewindCue <= windowEnd) {
+    return {
+      emit: windowAligned.slice(0, cutIdx),
+      nextCursor: rewindCue,
+    };
+  }
+
+  return { emit: windowAligned, nextCursor: windowEnd + 1 };
 }
 
 /**

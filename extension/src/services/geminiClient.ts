@@ -5,6 +5,7 @@ import {
   DEFAULT_GEMINI_MODEL,
   alignVerbatimSentences,
   buildPauseAnnotatedTranscript,
+  commitAlignedWindowWithOverlap,
   getLangVerbatimResegmentRules,
   heuristicResegmentCues,
   isNonSpeechSubtitle,
@@ -279,20 +280,14 @@ MANDATORY:
 
     const isLast = windowEnd === clean.length - 1;
     const nextIsNonSpeech = windowEnd + 1 < clean.length && isNonSpeechSubtitle(clean[windowEnd + 1].ja);
-    if (isLast || nextIsNonSpeech || windowAligned.length <= 1) {
-      finalAligned.push(...windowAligned);
-      cursor = windowEnd + 1;
-    } else {
-      const lastItem = windowAligned[windowAligned.length - 1];
-      const canOverlap = lastItem.startCueIndex > cursor && lastItem.startCueIndex <= windowEnd;
-      if (canOverlap) {
-        finalAligned.push(...windowAligned.slice(0, windowAligned.length - 1));
-        cursor = lastItem.startCueIndex;
-      } else {
-        finalAligned.push(...windowAligned);
-        cursor = windowEnd + 1;
-      }
-    }
+    const step = commitAlignedWindowWithOverlap(
+      windowAligned,
+      cursor,
+      windowEnd,
+      isLast || nextIsNonSpeech
+    );
+    finalAligned.push(...step.emit);
+    cursor = step.nextCursor;
   }
 
   const merged = normalizeSubtitleCueTimings(

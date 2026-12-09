@@ -7,6 +7,7 @@ import {
 import {
   alignVerbatimSentences,
   buildPauseAnnotatedTranscript,
+  commitAlignedWindowWithOverlap,
 } from '../src/services/subtitleMerger';
 import type { SubtitleCue } from '../src/types';
 
@@ -551,5 +552,245 @@ describe('Tier 2: Verbatim AI split+merge & character-timeline alignment', () =>
       '元気ですか？',
       '「はい！」と言った。',
     ]);
+  });
+
+  it('splits at literal sentence punctuation even when next token starts with な/です/で and splits multi-sentence timed segments', () => {
+    const json3 = {
+      events: [
+        {
+          tStartMs: 63440,
+          dDurationMs: 7760,
+          segs: [
+            { utf8: '答え', tOffsetMs: 0 },
+            { utf8: 'は', tOffsetMs: 360 },
+            { utf8: 'ない', tOffsetMs: 720 },
+            { utf8: 'です', tOffsetMs: 960 },
+            { utf8: 'よ', tOffsetMs: 1160 },
+            { utf8: 'ね', tOffsetMs: 1320 },
+            { utf8: '。', tOffsetMs: 1440 },
+            { utf8: 'な', tOffsetMs: 2080 },
+            { utf8: 'の', tOffsetMs: 2240 },
+            { utf8: 'で', tOffsetMs: 2400 },
+            { utf8: '今日', tOffsetMs: 2680 },
+            { utf8: 'は', tOffsetMs: 2880 },
+          ],
+        },
+        {
+          tStartMs: 82400,
+          dDurationMs: 5000,
+          segs: [
+            { utf8: '話し', tOffsetMs: 0 },
+            { utf8: 'ます', tOffsetMs: 360 },
+            { utf8: '。', tOffsetMs: 560 },
+            { utf8: 'です', tOffsetMs: 1200 },
+            { utf8: 'が', tOffsetMs: 1480 },
+            { utf8: '、', tOffsetMs: 1640 },
+            { utf8: 'その', tOffsetMs: 2080 },
+            { utf8: '前', tOffsetMs: 2360 },
+            { utf8: 'に', tOffsetMs: 2600 },
+          ],
+        },
+        {
+          tStartMs: 90000,
+          dDurationMs: 4000,
+          segs: [
+            { utf8: 'いいよ。じゃあまず', tOffsetMs: 0 },
+            { utf8: '1', tOffsetMs: 1000 },
+            { utf8: '個目', tOffsetMs: 1200 },
+          ],
+        },
+      ],
+    };
+
+    const parsed = parseJson3TimedWords(json3, 'ja');
+    const cues = resegmentTimedWords(parsed.words, 'ja');
+    expect(cues.map((c) => c.text)).toEqual([
+      '答えはないですよね。',
+      'なので今日は',
+      '話します。',
+      'ですが、その前に',
+      'いいよ。',
+      'じゃあまず1個目',
+    ]);
+  });
+
+  it('does not over-split possessive の/discourse か/から/post-positions or chop mid-phrase carryover words across JA and KO', () => {
+    const jaJson3 = {
+      events: [
+        {
+          tStartMs: 79880,
+          dDurationMs: 4000,
+          segs: [
+            { utf8: '4', tOffsetMs: 0 },
+            { utf8: 'つ', tOffsetMs: 240 },
+            { utf8: 'の', tOffsetMs: 440 },
+            { utf8: 'ポイント', tOffsetMs: 1160 },
+            { utf8: 'を', tOffsetMs: 1680 },
+          ],
+        },
+        {
+          tStartMs: 104530,
+          dDurationMs: 7780,
+          segs: [
+            { utf8: 'この', tOffsetMs: 0 },
+            { utf8: '状況', tOffsetMs: 440 },
+            { utf8: 'は', tOffsetMs: 1440 },
+            { utf8: 'よく', tOffsetMs: 1800 },
+            { utf8: 'ない', tOffsetMs: 2040 },
+            { utf8: 'ん', tOffsetMs: 2250 },
+            { utf8: 'で', tOffsetMs: 2340 },
+            { utf8: '早め', tOffsetMs: 2520 },
+            { utf8: 'に', tOffsetMs: 3480 },
+            { utf8: '食べ', tOffsetMs: 4290 },
+            { utf8: 'て', tOffsetMs: 5250 },
+            { utf8: 'ほしい', tOffsetMs: 5340 },
+          ],
+        },
+        {
+          tStartMs: 124520,
+          dDurationMs: 5000,
+          segs: [
+            { utf8: '300円', tOffsetMs: 0 },
+            { utf8: 'だ', tOffsetMs: 400 },
+            { utf8: 'から', tOffsetMs: 560 },
+            { utf8: '集めたい', tOffsetMs: 1260 },
+            { utf8: 'です', tOffsetMs: 1960 },
+            { utf8: '。', tOffsetMs: 2260 },
+          ],
+        },
+        {
+          tStartMs: 132840,
+          dDurationMs: 1000,
+          segs: [
+            { utf8: 'え、', tOffsetMs: 0 },
+            { utf8: '1', tOffsetMs: 240 },
+          ],
+        },
+        {
+          tStartMs: 133320,
+          dDurationMs: 3000,
+          segs: [
+            { utf8: '時間ぐらい', tOffsetMs: 0 },
+            { utf8: 'お', tOffsetMs: 920 },
+            { utf8: '話', tOffsetMs: 1120 },
+            { utf8: 'します', tOffsetMs: 1400 },
+          ],
+        },
+      ],
+    };
+
+    const jaCues = resegmentTimedWords(parseJson3TimedWords(jaJson3, 'ja').words, 'ja');
+    expect(jaCues.map((c) => c.text)).toEqual([
+      '4つのポイントを',
+      'この状況はよくないんで早めに食べてほしい',
+      '300円だから集めたいです。',
+      'え、1時間ぐらいお話します',
+    ]);
+
+    const koJson3 = {
+      events: [
+        {
+          tStartMs: 1400,
+          dDurationMs: 600,
+          segs: [{ utf8: '좋은', tOffsetMs: 0 }],
+        },
+        {
+          tStartMs: 1680,
+          dDurationMs: 2000,
+          segs: [
+            { utf8: '아침이에요.', tOffsetMs: 0 },
+            { utf8: '굿모닝.', tOffsetMs: 960 },
+          ],
+        },
+      ],
+    };
+    const koCues = resegmentTimedWords(parseJson3TimedWords(koJson3, 'ko').words, 'ko');
+    expect(koCues.map((c) => c.text)).toEqual(['좋은 아침이에요.', '굿모닝.']);
+  });
+
+  it('never glues particles across terminal punctuation, avoids non-speech overlaps, and isolates interjections after [音楽]', () => {
+    const json3 = {
+      events: [
+        {
+          tStartMs: 107960,
+          dDurationMs: 3000,
+          segs: [{ utf8: 'ちょっと大きいな。な' }],
+        },
+        {
+          tStartMs: 112200,
+          dDurationMs: 2000,
+          segs: [{ utf8: 'んだそりゃ' }],
+        },
+        {
+          tStartMs: 133620,
+          dDurationMs: 100,
+          segs: [{ utf8: '[音楽]' }],
+        },
+        {
+          tStartMs: 133720,
+          dDurationMs: 2000,
+          segs: [
+            { utf8: 'の', tOffsetMs: 0 },
+            { utf8: '水', tOffsetMs: 200 },
+            { utf8: 'を', tOffsetMs: 400 },
+            { utf8: '吸い上げる。', tOffsetMs: 600 },
+          ],
+        },
+        {
+          tStartMs: 270650,
+          dDurationMs: 840,
+          segs: [{ utf8: '[音楽]' }],
+        },
+        {
+          tStartMs: 272640,
+          dDurationMs: 4000,
+          segs: [
+            { utf8: 'うわ', tOffsetMs: 0 },
+            { utf8: 'すっかり', tOffsetMs: 1000 },
+            { utf8: '綺麗', tOffsetMs: 1560 },
+            { utf8: 'になった', tOffsetMs: 2000 },
+            { utf8: 'でしょ', tOffsetMs: 2280 },
+          ],
+        },
+      ],
+    };
+
+    const cues = resegmentTimedWords(parseJson3TimedWords(json3, 'ja').words, 'ja');
+    expect(cues.map((c) => c.text)).toEqual([
+      'ちょっと大きいな。',
+      'なんだそりゃ',
+      '[音楽]',
+      'の水を吸い上げる。',
+      '[音楽]',
+      'うわ',
+      'すっかり綺麗になったでしょ',
+    ]);
+    for (let i = 1; i < cues.length; i++) {
+      expect(cues[i].start).toBeGreaterThanOrEqual(cues[i - 1].end - 0.0001);
+      expect(cues[i].end).toBeGreaterThan(cues[i].start);
+    }
+  });
+
+  it('prevents Tier-2 window overlap duplication when a boundary cue is split and rejects hallucinated extra AI words', () => {
+    const windowAligned = [
+      { start: 0, end: 2, text: '一文目。', startCueIndex: 0, endCueIndex: 0 },
+      { start: 2, end: 3, text: 'おはよう。', startCueIndex: 1, endCueIndex: 1 },
+      { start: 3, end: 4, text: 'こんにちは。', startCueIndex: 1, endCueIndex: 1 },
+    ];
+    const step = commitAlignedWindowWithOverlap(windowAligned, 0, 1, false);
+    expect(step.emit.map((x) => x.text)).toEqual(['一文目。']);
+    expect(step.nextCursor).toBe(1);
+
+    const rawCues: SubtitleCue[] = [
+      { id: '1', start: 1.0, end: 4.0, ja: '今日はいい天気ですね' },
+    ];
+    const hallucinated = alignVerbatimSentences(
+      [{ text: '今日はいい天気ですね。明日も絶対に晴れになると思いますよ！' }],
+      rawCues,
+      0,
+      0,
+      'ja'
+    );
+    expect(hallucinated.ok).toBe(false);
   });
 });
