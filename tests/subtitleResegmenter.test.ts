@@ -115,4 +115,63 @@ describe('Tier 2: Verbatim AI split+merge & character-timeline alignment', () =>
     const stream = buildPauseAnnotatedTranscript(rawCues, 0, 0, 'ja', (s) => s);
     expect(stream).toContain('[PAUSE 0.9s]');
   });
+
+  it('splits medium-pause JA turn starters and weak だ endings into standalone cues', () => {
+    const words = [
+      { text: 'ちょっと', start: 66.4, end: 66.92 },
+      { text: '勉強', start: 66.92, end: 67.44 },
+      { text: 'に', start: 67.44, end: 67.6 },
+      { text: 'ほお', start: 68.12, end: 68.84 },
+      { text: 'そりゃ', start: 68.84, end: 69.28 },
+      { text: 'いい', start: 69.28, end: 69.48 },
+      { text: 'こと', start: 69.48, end: 69.68 },
+      { text: 'だ', start: 69.68, end: 69.84 },
+      { text: 'だったら', start: 70.44, end: 71.0 },
+      { text: 'いい', start: 71.0, end: 71.24 },
+      { text: '勉強', start: 71.24, end: 71.64 },
+      { text: '部屋', start: 71.64, end: 71.92 },
+      { text: 'を', start: 71.92, end: 72.08 },
+      { text: '貸し', start: 72.08, end: 72.36 },
+      { text: 'て', start: 72.36, end: 72.6 },
+      { text: 'やろう', start: 73.04, end: 73.64 },
+    ];
+    const cues = resegmentTimedWords(words, 'ja');
+    expect(cues.map((c) => c.text)).toEqual([
+      'ちょっと勉強に',
+      'ほおそりゃいいことだ',
+      'だったらいい勉強部屋を貸してやろう',
+    ]);
+  });
+
+  it('merges orphan trailing particles backward or forward instead of leaving 1-char cues', () => {
+    const words = [
+      { text: '分かっ', start: 51.8, end: 52.16 },
+      { text: 'てる', start: 52.16, end: 52.46 },
+      { text: 'よ', start: 53.4, end: 53.56 },
+      { text: 'そう', start: 54.4, end: 54.64 },
+      { text: 'いう', start: 54.64, end: 54.96 },
+      { text: 'こと', start: 54.96, end: 55.4 },
+      { text: 'か', start: 55.4, end: 55.6 },
+      { text: '嫌', start: 61.12, end: 61.36 },
+      { text: 'な', start: 61.36, end: 61.64 },
+      { text: '予感', start: 61.64, end: 61.94 },
+      { text: 'よ', start: 62.64, end: 62.8 },
+      { text: '伸び', start: 63.16, end: 63.52 },
+      { text: 'た', start: 63.52, end: 63.84 },
+      { text: 'どこ', start: 63.84, end: 64.2 },
+      { text: '行く', start: 64.2, end: 64.5 },
+      { text: 'ん', start: 64.5, end: 64.65 },
+      { text: 'だ', start: 64.65, end: 64.85 },
+      { text: 'いい', start: 80.36, end: 80.66 },
+      { text: 'よ', start: 82.68, end: 82.84 },
+    ];
+    const cues = resegmentTimedWords(words, 'ja');
+    expect(cues.map((c) => c.text)).toEqual([
+      '分かってるよ',
+      'そういうことか',
+      '嫌な予感',
+      'よ伸びたどこ行くんだ',
+      'いいよ',
+    ]);
+  });
 });

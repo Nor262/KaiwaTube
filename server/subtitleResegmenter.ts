@@ -300,6 +300,64 @@ const KO_SENTENCE_END_RE =
 
 const ZH_SENTENCE_END_RE = /(?:[。！？…?!]|吗|呢|吧|啊|呀|哦|嘛|啦|了)["'”’」』）】]*$/;
 
+const JA_WEAK_ENDING_RE = /(?:だ|か|な|た|てよ|いよ)["'”’」』）】]*$/;
+const JA_TRAILING_PARTICLE_RE =
+  /^(?:よ|ね|よね|か|な|の|わ|わよ|ぞ|ぜ|さ|かな|もん|じゃん|よな|のか|のだ|んだ)[。！？…?!]*$/;
+const KO_TRAILING_PARTICLE_RE = /^(?:요|다|까|죠|네|군|구나|야|지)[.!?…]*$/;
+const ZH_TRAILING_PARTICLE_RE = /^(?:吗|呢|吧|啊|呀|哦|嘛|啦|了)[。！？…?!]*$/;
+
+function isTrailingParticleOnly(text: string, lang: ResegmentLang): boolean {
+  const t = (text || '').trim();
+  if (!t) return false;
+  if (lang === 'ja') return JA_TRAILING_PARTICLE_RE.test(t);
+  if (lang === 'ko') return KO_TRAILING_PARTICLE_RE.test(t);
+  if (lang === 'zh') return ZH_TRAILING_PARTICLE_RE.test(t);
+  return false;
+}
+
+function mergeOrphanParticleCues(cues: ResegmentedCue[], lang: ResegmentLang): ResegmentedCue[] {
+  const working = cues.map((c) => ({ ...c, words: [...c.words] }));
+  const merged: ResegmentedCue[] = [];
+
+  for (let i = 0; i < working.length; i++) {
+    const cur = working[i];
+    if (!isNonSpeechText(cur.text) && isTrailingParticleOnly(cur.text, lang)) {
+      const prev =
+        merged.length > 0 && !isNonSpeechText(merged[merged.length - 1].text)
+          ? merged[merged.length - 1]
+          : null;
+      const next =
+        i + 1 < working.length && !isNonSpeechText(working[i + 1].text)
+          ? working[i + 1]
+          : null;
+      const gapPrev = prev ? Math.max(0, cur.start - prev.end) : Infinity;
+      const gapNext = next ? Math.max(0, next.start - cur.end) : Infinity;
+
+      if (next && gapNext <= 0.45 && gapNext * 1.4 < gapPrev) {
+        next.start = cur.start;
+        next.words = [...cur.words, ...next.words];
+        next.text = joinWordFragments(
+          next.words.map((w) => w.text),
+          lang
+        );
+        continue;
+      }
+      if (prev && (gapPrev <= 1.35 || (gapPrev <= 2.3 && prev.text.length <= 8))) {
+        prev.end = cur.end;
+        prev.words = [...prev.words, ...cur.words];
+        prev.text = joinWordFragments(
+          prev.words.map((w) => w.text),
+          lang
+        );
+        continue;
+      }
+    }
+    merged.push(cur);
+  }
+
+  return merged;
+}
+
 function endsWithPunctuation(text: string): boolean {
   return /[。！？.!?…]["'”’」』）】]*$/.test((text || '').trim());
 }
@@ -387,6 +445,7 @@ export function resegmentTimedWords(
     const curDur = cur.end - buf[0].start;
     const hasPunct = endsWithPunctuation(cur.text);
     const hasEnding = endsWithNaturalEnding(curText, lang);
+    const hasWeakJaEnding = lang === 'ja' && JA_WEAK_ENDING_RE.test(curText);
     const nextIsStarter = lang === 'ja' && JA_TURN_STARTER_RE.test(next.text);
     const hasComma = /[、，,;；]$/.test(cur.text);
 
@@ -394,6 +453,8 @@ export function resegmentTimedWords(
       gap >= strongPauseSec ||
       hasPunct ||
       (hasEnding && (gap >= endingPauseSec || nextIsStarter || curChars >= (isCjk ? 12 : 28))) ||
+      (nextIsStarter && gap >= 0.42 && curChars >= 4) ||
+      (hasWeakJaEnding && gap >= 0.48 && curChars >= 5) ||
       (curChars >= maxChars && (gap >= 0.14 || hasComma || hasEnding)) ||
       (curDur >= maxDurSec && gap >= 0.12) ||
       curChars >= hardMaxChars;
@@ -403,7 +464,7 @@ export function resegmentTimedWords(
     }
   }
 
-  return out;
+  return mergeOrphanParticleCues(out, lang);
 }
 
 /**
