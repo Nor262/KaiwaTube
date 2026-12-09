@@ -425,7 +425,7 @@ export function buildCharTimeline(
 
 /**
  * Formats a window of cues into a continuous transcript with `[PAUSE X.Xs]` markers
- * wherever acoustic gaps >= 0.45s occur (between words or between cues).
+ * wherever acoustic gaps >= 0.35s occur (between words or between cues).
  */
 export function buildPauseAnnotatedTranscript(
   cues: SubtitleCue[],
@@ -446,7 +446,7 @@ export function buildPauseAnnotatedTranscript(
         if (!cleanW) continue;
         if (prevEnd !== null) {
           const gap = w.start - prevEnd;
-          if (gap >= 0.45) {
+          if (gap >= 0.35) {
             tokens.push(`[PAUSE ${gap.toFixed(1)}s]`);
           }
         }
@@ -458,7 +458,7 @@ export function buildPauseAnnotatedTranscript(
       if (!cleanC) continue;
       if (prevEnd !== null) {
         const gap = cue.start - prevEnd;
-        if (gap >= 0.45) {
+        if (gap >= 0.35) {
           tokens.push(`[PAUSE ${gap.toFixed(1)}s]`);
         }
       }

@@ -636,7 +636,8 @@ MANDATORY RULES:
       windowAligned = heuristicResegmentCues(cleanRawCues, cursor, windowEnd, sourceLang);
     }
 
-    if (isLastWindow || windowAligned.length <= 1) {
+    const nextIsNonSpeech = windowEnd + 1 < N && isNonSpeechSubtitle(cleanRawCues[windowEnd + 1].ja);
+    if (isLastWindow || nextIsNonSpeech || windowAligned.length <= 1) {
       finalAligned.push(...windowAligned);
       cursor = windowEnd + 1;
     } else {

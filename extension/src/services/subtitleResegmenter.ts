@@ -98,9 +98,17 @@ function splitTextIntoProportionallyTimedWords(
   if (isNonSpeechText(clean)) {
     return [{ text: clean, start, end: safeEnd }];
   }
-  const rawParts = clean.split(/\s+/).filter(Boolean);
+  let rawParts = clean.split(/\s+/).filter(Boolean);
   if (rawParts.length <= 1) {
-    return [{ text: clean, start, end: safeEnd }];
+    const punctParts = clean
+      .split(/(?<=[。！？!?])(?![」』）】"'”’。！？!?])/)
+      .map((p) => p.trim())
+      .filter(Boolean);
+    if (punctParts.length > 1) {
+      rawParts = punctParts;
+    } else {
+      return [{ text: clean, start, end: safeEnd }];
+    }
   }
   const totalChars = rawParts.reduce((sum, p) => sum + Math.max(1, p.length), 0);
   const totalDur = safeEnd - start;
@@ -314,29 +322,84 @@ function normalizeTimedWords(words: TimedWord[], lang: ResegmentLang): TimedWord
   return out;
 }
 
-const JA_SENTENCE_END_RE =
-  /(?:[。！？…?!]|です|ます|ました|ません|でした|だよ|だね|ですよ|ますね|かな|よね|だめよ|分かってる|わかってる|てるよ|ている|くるよ|いくよ|行くんだ|んだ|んだよ|のよ|なの|ないよ|いいよ|てきます|きます|ください|しょう|ろう|だろ|だろう|かよ|もん|じゃん|ぞ|ぜ|わよ|よ|ね)["'”’」』）】]*$/;
+const PURE_PUNCTUATION_RE = /^[。！？、，；：.,?!…「」『』()（）\[\]【】"'”’]+$/;
 
-const JA_TURN_STARTER_RE =
-  /^(?:じゃ|じゃあ|でも|だけど|えっ|えー|あっ|あー|うん|はい|いや|いいえ|ちょっと|ねえ|おい|あの|その|まあ|ほら|さて|ほぉ|ほお|いやあ|いやー|それじゃ|おっ|おお|うわ|わあ)/;
+const JA_SENTENCE_END_RE =
+  /(?:[。！？…?!]|です|ます|ました|ません|でした|ましょう|ください|ございます|いたします|だよ|だね|ですよ|ますね|かな|よね|だめよ|分かってる|わかってる|てるよ|ている|てる|てた|くるよ|いくよ|行くんだ|んだ|んだよ|んだね|んでしょ|でしょ|でしょう|のよ|なの|ないよ|いいよ|てきます|きます|てくるわ|くるわ|手伝うわ|だわ|わね|しょう|ろう|おう|こう|そう|とう|のう|もう|よう|だろ|だろう|かよ|もん|じゃん|てよ|わよ|ぞ|ぜ|よ|ね|(?:た|く|る|い|う|す|つ|む|ぶ|ぐ)の)["'”’」』）】]*$/;
+
+const JA_EXACT_INTERJECTION_RE =
+  /^(?:あ|あっ|あー|ああ|あい|う|うっ|うー|うわ|え|えっ|えー|ええ|お|おっ|おー|おお|はい|うん|いや|いいえ|へえ|ほお|ほぉ|あら|あらら+|よし|わあ|わー|ねえ|おい)[。！？…?!]*$/;
+
+const JA_COMPLETE_STANDALONE_RE =
+  /^(?:はい|うん|いや|いいえ|あい|おお|へえ|ほお|ほぉ|あら|あらら+|よし|よろしく|いらっしゃい|ありがとう|すみません|ごめん|ただいま|おかえり|お帰り|おはよう|こんにちは|こんばんは|さようなら|じゃあね|バイバイ|何何|なになに)[。！？…?!]*$/;
+
+const JA_TURN_STARTER_PREFIX_RE =
+  /^(?:じゃ|じゃあ|でも|だけど|えっ|えー|あっ|あー|うん|はい|いや|いいえ|ちょっと|ねえ|おい|あの|その|まあ|ほら|さて|ほぉ|ほお|へえ|あら|いやあ|いやー|それじゃ|おっ|おお|うわ|わあ)/;
 
 const KO_SENTENCE_END_RE =
   /(?:[.!?…]|요|다|까|죠|네|군|구나|세요|습니다|ㅂ니다|거든|잖아)["'”’)]*$/;
 
 const ZH_SENTENCE_END_RE = /(?:[。！？…?!]|吗|呢|吧|啊|呀|哦|嘛|啦|了)["'”’」』）】]*$/;
 
-const JA_WEAK_ENDING_RE = /(?:だ|か|な|た|てよ|いよ)["'”’」』）】]*$/;
+const JA_WEAK_ENDING_RE =
+  /(?:だ|か|な|た|わ|いい|ない|たい|らしい|ほしい|けど|けれど|から|ってば|てよ|いよ)["'”’」』）】]*$/;
+
+const JA_VOCATIVE_END_RE = /(?:ちゃん|さん|くん|君)["'”’」』）】]*$/;
+
 const JA_TRAILING_PARTICLE_RE =
-  /^(?:よ|ね|よね|か|な|の|わ|わよ|ぞ|ぜ|さ|かな|もん|じゃん|よな|のか|のだ|んだ)[。！？…?!]*$/;
+  /^(?:よ|ね|よね|か|な|の|わ|わよ|ぞ|ぜ|さ|かな|もん|じゃん|よな|のか|のだ|んだ|から|けど|けれど|のに|ので|でしょ|でしょう|だろ|だろう|に|を|が|は|で|と|へ|も|た|だ|て|ん)[。！？…?!]*$/;
+
 const JA_BACKWARD_CONTINUATION_RE =
-  /^(?:に|を|が|は|で|と|の|へ|も|や|から|まで|より|だけ|ばかり|ほど|くらい|ぐらい|など|って|て|てた|てる|ている|てく|ていく|てくる|てきた|てきます|てしまう|ちゃう|じゃう|た|だ|だっ|たら|だろ|だろう|です|ます|ました|ません|でした|でしょう|でしょ|ない|なかった|ぬ|ん|んだ|んだよ|んだね|のか|のだ|のに|ので|けど|けれど|けれども|だが|しかし|よ|ね|よね|よな|ぞ|ぜ|わ|わよ|か|かな|かも|な|なあ|さ|もん|じゃん|くれ|くれる|もらう|もらおう|やろう|あげる|あげよう|しまう|しまおう|う|よう|り|たり|だり)[。！？…?!]*$/;
+  /^(?:に|を|が|は|で|と|の|へ|も|や|から|まで|より|だけ|ばかり|ほど|くらい|ぐらい|など|って|て|てた|てる|ている|てく|ていく|てくる|てきた|てきます|てしまう|ちゃう|じゃう|た|だ|たら|だろ|だろう|です|ます|ました|ません|でした|でしょう|でしょ|ない|なかった|ぬ|ん|んだ|んだよ|んだね|のか|のだ|のに|ので|けど|けれど|けれども|だが|しかし|よ|ね|よね|よな|ぞ|ぜ|わ|わよ|か|かな|かも|な|なあ|さ|もん|じゃん|くれ|くれる|くれた|もらう|もらおう|もらった|やろう|あげる|あげよう|しまう|しまおう|よう|り|たり|だり|ば|れば|られる|られた|させる|させた|さん|くん|君|ちゃん|様|さま|たち|達)[。！？…?!]*$/;
+
+const JA_SOKUON_SUFFIX_RE = /^(?:た|て|だ|で|てた|てる|ている|てます|てました)[。！？…?!]*$/;
 const KO_TRAILING_PARTICLE_RE = /^(?:요|다|까|죠|네|군|구나|야|지)[.!?…]*$/;
 const ZH_TRAILING_PARTICLE_RE = /^(?:吗|呢|吧|啊|呀|哦|嘛|啦|了)[。！？…?!]*$/;
+
+function isPurePunctuation(text: string): boolean {
+  const t = (text || '').trim();
+  return t.length > 0 && PURE_PUNCTUATION_RE.test(t);
+}
+
+function isJaTurnStarter(text: string): boolean {
+  const t = (text || '').trim();
+  if (!t) return false;
+  return JA_EXACT_INTERJECTION_RE.test(t) || JA_TURN_STARTER_PREFIX_RE.test(t);
+}
+
+function isStandaloneInterjectionOrGreeting(text: string, lang: ResegmentLang): boolean {
+  const t = (text || '').trim();
+  if (!t) return false;
+  if (lang === 'ja') {
+    return JA_EXACT_INTERJECTION_RE.test(t) || JA_COMPLETE_STANDALONE_RE.test(t);
+  }
+  return false;
+}
+
+function isCompleteStandaloneUtterance(text: string, lang: ResegmentLang): boolean {
+  const t = (text || '').trim();
+  if (!t) return false;
+  if (lang === 'ja') {
+    return JA_COMPLETE_STANDALONE_RE.test(t);
+  }
+  return false;
+}
 
 function isTrailingParticleOnly(text: string, lang: ResegmentLang): boolean {
   const t = (text || '').trim();
   if (!t) return false;
+  if (isPurePunctuation(t)) return true;
   if (lang === 'ja') return JA_TRAILING_PARTICLE_RE.test(t);
+  if (lang === 'ko') return KO_TRAILING_PARTICLE_RE.test(t);
+  if (lang === 'zh') return ZH_TRAILING_PARTICLE_RE.test(t);
+  return false;
+}
+
+function isContinuationNextWord(wordText: string, lang: ResegmentLang): boolean {
+  const t = (wordText || '').trim();
+  if (!t) return false;
+  if (isPurePunctuation(t)) return true;
+  if (lang === 'ja') return JA_BACKWARD_CONTINUATION_RE.test(t);
   if (lang === 'ko') return KO_TRAILING_PARTICLE_RE.test(t);
   if (lang === 'zh') return ZH_TRAILING_PARTICLE_RE.test(t);
   return false;
@@ -345,14 +408,37 @@ function isTrailingParticleOnly(text: string, lang: ResegmentLang): boolean {
 function isBackwardCarryover(
   wordText: string,
   prevText: string,
+  nextText: string,
   lang: ResegmentLang
 ): boolean {
   const t = (wordText || '').trim();
   if (!t) return false;
+  if (isPurePunctuation(t)) return true;
   if (lang === 'ja') {
+    // Pure interjections & standalone greetings never glue backward across a pause.
+    if (isStandaloneInterjectionOrGreeting(t, lang)) return false;
+    // Volitional 'う' only attaches after an o-row kana stem (e.g. 行こ + う).
+    if (/^う[。！？…?!]*$/.test(t)) {
+      return /[おこそとのほもよろごぞどぼぽ]$/.test((prevText || '').trim());
+    }
     if (JA_BACKWARD_CONTINUATION_RE.test(t)) return true;
-    if (JA_TURN_STARTER_RE.test(t)) return false;
-    return !endsWithNaturalEnding(prevText, lang) && t.length <= 3;
+    if (isJaTurnStarter(t)) return false;
+    // If the following word is a suffix/particle of `t` (e.g. 静か + さん), keep `t` forward.
+    if (isContinuationNextWord(nextText, lang)) return false;
+    const prevClean = (prevText || '').trim();
+    if (!prevClean || endsWithNaturalEnding(prevClean, lang)) return false;
+    if (isStandaloneInterjectionOrGreeting(prevClean, lang)) return false;
+    if (t.length <= 3) return true;
+    // Reattach split compound Katakana/Kanji nouns (e.g. ハウス + ロボット, 自動 + ドア).
+    if (
+      prevClean.length <= 6 &&
+      t.length <= 5 &&
+      /^[\p{sc=Katakana}\p{sc=Han}]+$/u.test(t) &&
+      /[\p{sc=Katakana}\p{sc=Han}]$/u.test(prevClean)
+    ) {
+      return true;
+    }
+    return false;
   }
   return isTrailingParticleOnly(t, lang);
 }
@@ -374,6 +460,16 @@ function mergeOrphanParticleCues(cues: ResegmentedCue[], lang: ResegmentLang): R
           : null;
       const gapPrev = prev ? Math.max(0, cur.start - prev.end) : Infinity;
       const gapNext = next ? Math.max(0, next.start - cur.end) : Infinity;
+
+      if (isPurePunctuation(cur.text) && prev) {
+        prev.end = Math.max(prev.end, cur.end);
+        prev.words = [...prev.words, ...cur.words];
+        prev.text = joinWordFragments(
+          prev.words.map((w) => w.text),
+          lang
+        );
+        continue;
+      }
 
       if (next && gapNext <= 0.45 && gapNext * 1.4 < gapPrev) {
         next.start = cur.start;
@@ -479,7 +575,7 @@ export function resegmentTimedWords(
           buf.map((w) => w.text),
           lang
         );
-        if (isBackwardCarryover(cur.text, bufText, lang)) {
+        if (isBackwardCarryover(cur.text, bufText, next.text, lang)) {
           const attachedEnd = Math.min(next.start - 0.05, buf[buf.length - 1].end + 0.25);
           buf.push({
             text: cur.text,
@@ -492,7 +588,7 @@ export function resegmentTimedWords(
         flush(cur.start);
       } else if (out.length > 0 && !isNonSpeechText(out[out.length - 1].text)) {
         const prevCue = out[out.length - 1];
-        if (isBackwardCarryover(cur.text, prevCue.text, lang)) {
+        if (isBackwardCarryover(cur.text, prevCue.text, next.text, lang)) {
           const gapToCur = cur.start - prevCue.end;
           const tailStart = prevCue.end;
           const tailEnd =
@@ -511,13 +607,49 @@ export function resegmentTimedWords(
           );
           continue;
         }
+      } else if (
+        lang === 'ja' &&
+        out.length >= 2 &&
+        isNonSpeechText(out[out.length - 1].text) &&
+        !isNonSpeechText(out[out.length - 2].text)
+      ) {
+        // Recover a mandatory sokuon verb suffix (e.g. 分かっ + [音楽] + た) flushed after a BGM tag.
+        const prevSpoken = out[out.length - 2];
+        const sfxCue = out[out.length - 1];
+        if (/っ$/.test(prevSpoken.text) && JA_SOKUON_SUFFIX_RE.test(cur.text)) {
+          const tailStart = prevSpoken.end;
+          const tailEnd = Math.min(sfxCue.start - 0.05, prevSpoken.end + 0.25);
+          prevSpoken.words.push({
+            text: cur.text,
+            start: tailStart,
+            end: Math.max(tailStart + 0.05, tailEnd),
+          });
+          prevSpoken.end = Math.max(prevSpoken.end, tailEnd);
+          prevSpoken.text = joinWordFragments(
+            prevSpoken.words.map((w) => w.text),
+            lang
+          );
+          continue;
+        }
       }
 
-      // If `cur` itself is already a complete utterance (e.g. "ないよ") followed by a turn starter/1s gap,
-      // flush it as its own cue instead of gluing it onto `next`.
+      const nextIsCont = isContinuationNextWord(next.text, lang);
+      const nextIsStarterOrInterj = lang === 'ja' && isJaTurnStarter(next.text);
+      const lastCueEnd = out.length > 0 ? out[out.length - 1].end : -Infinity;
+      const gapFromLastCue = cur.start - lastCueEnd;
+      const isIsolatedInterjection =
+        isStandaloneInterjectionOrGreeting(cur.text, lang) && gapFromLastCue > 3.0;
+
+      // If `cur` itself is a complete utterance/greeting (e.g. "ないよ", "よろしく", "いらっしゃい", "何何")
+      // or an isolated interjection after a long silence (>3s), or `next` clearly starts a new interjection/turn
+      // across the 1s gap, flush `cur` standalone.
       if (
-        endsWithNaturalEnding(cur.text, lang) &&
-        (cur.text.length >= 3 || (lang === 'ja' && JA_TURN_STARTER_RE.test(next.text)))
+        !nextIsCont &&
+        ((endsWithNaturalEnding(cur.text, lang) &&
+          (cur.text.length >= 3 || nextIsStarterOrInterj)) ||
+          isCompleteStandaloneUtterance(cur.text, lang) ||
+          isIsolatedInterjection ||
+          nextIsStarterOrInterj)
       ) {
         buf.push(cur);
         flush(next.start);
@@ -553,21 +685,43 @@ export function resegmentTimedWords(
     );
     const curChars = curText.length;
     const curDur = cur.end - buf[0].start;
+    const nextIsPunct = isPurePunctuation(next.text);
+    const nextIsCont = isContinuationNextWord(next.text, lang);
     const hasPunct = endsWithPunctuation(cur.text);
     const hasEnding = endsWithNaturalEnding(curText, lang);
     const hasWeakJaEnding = lang === 'ja' && JA_WEAK_ENDING_RE.test(curText);
-    const nextIsStarter = lang === 'ja' && JA_TURN_STARTER_RE.test(next.text);
+    const hasVocativeJaEnding = lang === 'ja' && JA_VOCATIVE_END_RE.test(curText);
+    const nextIsStarter = lang === 'ja' && isJaTurnStarter(next.text);
     const hasComma = /[、，,;；]$/.test(cur.text);
 
+    // Never split immediately before pure punctuation (e.g. standalone '。').
+    if (nextIsPunct) {
+      continue;
+    }
+
+    // Never split before a grammatical continuation/particle/auxiliary unless there is a strong pause
+    // (or for broken っ/ん stems like したいん + だ, require a real >=1.5s scene pause).
+    const isBrokenStemContinuation =
+      lang === 'ja' &&
+      /[っん]$/.test(curText) &&
+      /^(?:た|て|だ|で|だろ|だろう|でしょ|でしょう)[。！？…?!]*$/.test(next.text);
+    const effectiveStrongPause = isBrokenStemContinuation ? 1.5 : strongPauseSec;
+    const blockMidClauseSplit = nextIsCont && gap < effectiveStrongPause;
+
     const shouldSplit =
-      gap >= strongPauseSec ||
-      hasPunct ||
-      (hasEnding && (gap >= endingPauseSec || nextIsStarter || curChars >= (isCjk ? 12 : 28))) ||
-      (nextIsStarter && gap >= 0.42 && curChars >= 4) ||
-      (hasWeakJaEnding && gap >= 0.48 && curChars >= 5) ||
-      (curChars >= maxChars && (gap >= 0.14 || hasComma || hasEnding)) ||
-      (curDur >= maxDurSec && gap >= 0.12) ||
-      curChars >= hardMaxChars;
+      gap >= effectiveStrongPause ||
+      (!blockMidClauseSplit &&
+        (hasPunct ||
+          (hasEnding &&
+            (gap >= endingPauseSec ||
+              nextIsStarter ||
+              (curChars >= (isCjk ? 12 : 28) && gap >= 0.14))) ||
+          (nextIsStarter && gap >= 0.42 && curChars >= 4) ||
+          (hasWeakJaEnding && gap >= 0.40 && curChars >= 3) ||
+          (hasVocativeJaEnding && gap >= 0.38 && curChars >= 3) ||
+          (curChars >= maxChars && (gap >= 0.14 || hasComma || hasEnding)) ||
+          (curDur >= maxDurSec && gap >= 0.12) ||
+          curChars >= hardMaxChars));
 
     if (shouldSplit) {
       flush(next.start);

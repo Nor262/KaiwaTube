@@ -278,7 +278,8 @@ MANDATORY:
     }
 
     const isLast = windowEnd === clean.length - 1;
-    if (isLast || windowAligned.length <= 1) {
+    const nextIsNonSpeech = windowEnd + 1 < clean.length && isNonSpeechSubtitle(clean[windowEnd + 1].ja);
+    if (isLast || nextIsNonSpeech || windowAligned.length <= 1) {
       finalAligned.push(...windowAligned);
       cursor = windowEnd + 1;
     } else {

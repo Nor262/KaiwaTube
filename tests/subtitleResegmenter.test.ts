@@ -276,4 +276,280 @@ describe('Tier 2: Verbatim AI split+merge & character-timeline alignment', () =>
     // Ensure 'え仕方ないわね' starts near 139.5s rather than 138.92s
     expect(cues[5].start).toBeGreaterThanOrEqual(139.5);
   });
+
+  it('keeps trailing conjunctive particles (から/けど) attached and separates 2-speaker turns on の/てる/でしょ/いい', () => {
+    const json3 = {
+      events: [
+        {
+          tStartMs: 30359,
+          dDurationMs: 8040,
+          segs: [
+            { utf8: 'く', tOffsetMs: 0 },
+            { utf8: 'ん', tOffsetMs: 481 },
+            { utf8: 'お', tOffsetMs: 1000 },
+            { utf8: 'めかし', tOffsetMs: 1201 },
+            { utf8: 'し', tOffsetMs: 1720 },
+            { utf8: 'て', tOffsetMs: 1801 },
+            { utf8: 'どこ', tOffsetMs: 1880 },
+            { utf8: '行く', tOffsetMs: 2240 },
+            { utf8: 'の', tOffsetMs: 2521 },
+            { utf8: '連れ', tOffsetMs: 3121 },
+            { utf8: 'て', tOffsetMs: 3441 },
+            { utf8: '行か', tOffsetMs: 3520 },
+          ],
+        },
+        {
+          tStartMs: 34120,
+          dDurationMs: 5759,
+          segs: [
+            { utf8: 'ない', tOffsetMs: 0 },
+            { utf8: 'よ', tOffsetMs: 200 },
+            { utf8: '勉強', tOffsetMs: 759 },
+            { utf8: 'し', tOffsetMs: 1279 },
+            { utf8: 'に', tOffsetMs: 1400 },
+            { utf8: '行く', tOffsetMs: 1480 },
+            { utf8: 'ん', tOffsetMs: 1759 },
+            { utf8: 'だ', tOffsetMs: 1840 },
+            { utf8: 'から', tOffsetMs: 2360 },
+            { utf8: '勉強', tOffsetMs: 3360 },
+            { utf8: 'なら', tOffsetMs: 3840 },
+            { utf8: 'うち', tOffsetMs: 4040 },
+          ],
+        },
+        {
+          tStartMs: 38399,
+          dDurationMs: 5281,
+          segs: [
+            { utf8: 'で', tOffsetMs: 0 },
+            { utf8: 'やれ', tOffsetMs: 121 },
+            { utf8: 'ば', tOffsetMs: 320 },
+            { utf8: 'いい', tOffsetMs: 561 },
+            { utf8: 'の', tOffsetMs: 761 },
+          ],
+        },
+        {
+          tStartMs: 39879,
+          dDurationMs: 2000,
+          segs: [
+            { utf8: 'に', tOffsetMs: 0 },
+            { utf8: '掃除', tOffsetMs: 1000 },
+            { utf8: 'し', tOffsetMs: 1360 },
+            { utf8: 'てる', tOffsetMs: 1440 },
+            { utf8: '意外', tOffsetMs: 2041 },
+            { utf8: 'に', tOffsetMs: 2321 },
+            { utf8: '綺麗', tOffsetMs: 2440 },
+          ],
+        },
+        {
+          tStartMs: 86479,
+          dDurationMs: 5441,
+          segs: [
+            { utf8: '好き', tOffsetMs: 0 },
+            { utf8: 'な', tOffsetMs: 201 },
+            { utf8: 'よう', tOffsetMs: 361 },
+            { utf8: 'に', tOffsetMs: 481 },
+            { utf8: '使っ', tOffsetMs: 600 },
+            { utf8: 'て', tOffsetMs: 921 },
+            { utf8: 'いい', tOffsetMs: 1081 },
+            { utf8: 'いいっ', tOffsetMs: 1921 },
+            { utf8: 'て', tOffsetMs: 2441 },
+            { utf8: 'ば', tOffsetMs: 2600 },
+          ],
+        },
+        {
+          tStartMs: 272639,
+          dDurationMs: 7681,
+          segs: [
+            { utf8: 'うわ', tOffsetMs: 0 },
+            { utf8: 'すっかり', tOffsetMs: 1000 },
+            { utf8: '綺麗', tOffsetMs: 1560 },
+            { utf8: 'に', tOffsetMs: 1881 },
+            { utf8: 'なっ', tOffsetMs: 2000 },
+            { utf8: 'た', tOffsetMs: 2161 },
+            { utf8: 'でしょ', tOffsetMs: 2280 },
+            { utf8: '2人', tOffsetMs: 3280 },
+            { utf8: 'で', tOffsetMs: 3601 },
+          ],
+        },
+        {
+          tStartMs: 276360,
+          dDurationMs: 2000,
+          segs: [
+            { utf8: '掃除', tOffsetMs: 0 },
+            { utf8: 'し', tOffsetMs: 399 },
+            { utf8: 'た', tOffsetMs: 480 },
+            { utf8: 'の', tOffsetMs: 559 },
+            { utf8: '違う', tOffsetMs: 1440 },
+            { utf8: 'よ', tOffsetMs: 1839 },
+          ],
+        },
+      ],
+    };
+
+    const parsed = parseJson3TimedWords(json3, 'ja');
+    const cues = resegmentTimedWords(parsed.words, 'ja');
+    expect(cues.map((c) => c.text)).toEqual([
+      'くんおめかししてどこ行くの',
+      '連れて行かないよ',
+      '勉強しに行くんだから',
+      '勉強ならうちでやればいいのに',
+      '掃除してる',
+      '意外に綺麗',
+      '好きなように使っていい',
+      'いいってば',
+      'うわ',
+      'すっかり綺麗になったでしょ',
+      '2人で掃除したの',
+      '違うよ',
+    ]);
+  });
+
+  it('reattaches split compound nouns, isolates standalone greetings/interjections, and recovers sokuon stems across [音楽]', () => {
+    const json3 = {
+      events: [
+        {
+          tStartMs: 155840,
+          dDurationMs: 3600,
+          segs: [
+            { utf8: 'もらおう', tOffsetMs: 0 },
+            { utf8: 'ハウス', tOffsetMs: 1000 },
+          ],
+        },
+        {
+          tStartMs: 160239,
+          dDurationMs: 4000,
+          segs: [
+            { utf8: 'ロボット', tOffsetMs: 0 },
+            { utf8: 'これ', tOffsetMs: 1000 },
+            { utf8: 'は', tOffsetMs: 1360 },
+            { utf8: 'すごい', tOffsetMs: 1640 },
+          ],
+        },
+        {
+          tStartMs: 207560,
+          dDurationMs: 4000,
+          segs: [
+            { utf8: 'よろしく', tOffsetMs: 0 },
+            { utf8: 'え', tOffsetMs: 1000 },
+          ],
+        },
+        {
+          tStartMs: 218159,
+          dDurationMs: 4000,
+          segs: [
+            { utf8: 'え', tOffsetMs: 0 },
+            { utf8: 'ロボット', tOffsetMs: 1000 },
+            { utf8: 'だ', tOffsetMs: 1521 },
+            { utf8: 'から', tOffsetMs: 1640 },
+          ],
+        },
+        {
+          tStartMs: 283440,
+          dDurationMs: 5000,
+          segs: [
+            { utf8: 'いらっしゃい', tOffsetMs: 0 },
+            { utf8: 'たけし', tOffsetMs: 1000 },
+            { utf8: 'が', tOffsetMs: 1360 },
+            { utf8: 'いつ', tOffsetMs: 1520 },
+            { utf8: 'も', tOffsetMs: 1680 },
+            { utf8: 'お世話', tOffsetMs: 1920 },
+            { utf8: 'に', tOffsetMs: 2280 },
+            { utf8: 'なっ', tOffsetMs: 2440 },
+            { utf8: 'て', tOffsetMs: 2640 },
+            { utf8: 'ます', tOffsetMs: 2760 },
+          ],
+        },
+        {
+          tStartMs: 288240,
+          dDurationMs: 3000,
+          segs: [
+            { utf8: '僕', tOffsetMs: 0 },
+            { utf8: 'たち', tOffsetMs: 240 },
+            { utf8: '勉強', tOffsetMs: 600 },
+            { utf8: 'が', tOffsetMs: 1080 },
+            { utf8: 'し', tOffsetMs: 1280 },
+            { utf8: 'たい', tOffsetMs: 1360 },
+            { utf8: 'ん', tOffsetMs: 1520 },
+          ],
+        },
+        {
+          tStartMs: 290919,
+          dDurationMs: 3161,
+          segs: [
+            { utf8: 'だ', tOffsetMs: 0 },
+            { utf8: 'けど', tOffsetMs: 81 },
+            { utf8: '分かっ', tOffsetMs: 840 },
+          ],
+        },
+        {
+          tStartMs: 294100,
+          dDurationMs: 3000,
+          segs: [{ utf8: '[音楽]' }],
+        },
+        {
+          tStartMs: 297479,
+          dDurationMs: 3000,
+          segs: [
+            { utf8: 'た', tOffsetMs: 0 },
+            { utf8: 'う', tOffsetMs: 1000 },
+            { utf8: 'あ', tOffsetMs: 1600 },
+          ],
+        },
+      ],
+    };
+
+    const parsed = parseJson3TimedWords(json3, 'ja');
+    const cues = resegmentTimedWords(parsed.words, 'ja');
+    expect(cues.map((c) => c.text)).toEqual([
+      'もらおう',
+      'ハウスロボット',
+      'これはすごい',
+      'よろしく',
+      'え',
+      'え',
+      'ロボットだから',
+      'いらっしゃい',
+      'たけしがいつもお世話になってます',
+      '僕たち勉強がしたいんだけど',
+      '分かった',
+      '[音楽]',
+      'うあ',
+    ]);
+  });
+
+  it('never emits orphan punctuation cues and splits multi-sentence CJK flat cues while preserving quotes', () => {
+    const json3 = {
+      events: [
+        {
+          tStartMs: 25800,
+          dDurationMs: 4000,
+          segs: [
+            { utf8: '動画', tOffsetMs: 0 },
+            { utf8: 'を', tOffsetMs: 400 },
+            { utf8: '作る', tOffsetMs: 600 },
+            { utf8: 'の', tOffsetMs: 900 },
+            { utf8: 'は', tOffsetMs: 1050 },
+            { utf8: '約1ヶ月', tOffsetMs: 1300 },
+            { utf8: 'ぶり', tOffsetMs: 2200 },
+            { utf8: 'です', tOffsetMs: 2600 },
+            { utf8: '。', tOffsetMs: 2950 },
+          ],
+        },
+        {
+          tStartMs: 35000,
+          dDurationMs: 4500,
+          segs: [{ utf8: 'おはようございます。元気ですか？「はい！」と言った。' }],
+        },
+      ],
+    };
+
+    const parsed = parseJson3TimedWords(json3, 'ja');
+    const cues = resegmentTimedWords(parsed.words, 'ja');
+    expect(cues.map((c) => c.text)).toEqual([
+      '動画を作るのは約1ヶ月ぶりです。',
+      'おはようございます。',
+      '元気ですか？',
+      '「はい！」と言った。',
+    ]);
+  });
 });
