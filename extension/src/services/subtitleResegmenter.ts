@@ -10,6 +10,7 @@ export interface TimedWord {
   text: string;
   start: number;
   end: number;
+  carryoverCandidate?: boolean;
 }
 
 export interface ResegmentedCue {
@@ -157,7 +158,19 @@ export function parseJson3TimedWords(
             ? Math.max(wStart + 0.05, (baseMs + next.offsetMs) / 1000)
             : evEndSec;
         const wEnd = Math.max(wStart + 0.05, Math.min(nextStart, Math.min(evEndSec, estEnd)));
-        rawWords.push({ text: cur.text, start: wStart, end: wEnd });
+        const isCarryoverCandidate =
+          i === 0 &&
+          (cur.offsetMs ?? 0) === 0 &&
+          next !== undefined &&
+          next.offsetMs !== null &&
+          next.offsetMs >= 850 &&
+          next.offsetMs <= 1150;
+        rawWords.push({
+          text: cur.text,
+          start: wStart,
+          end: wEnd,
+          ...(isCarryoverCandidate ? { carryoverCandidate: true } : {}),
+        });
       }
     } else {
       const joined = joinWordFragments(
@@ -222,7 +235,19 @@ export function parseSrv3XmlTimedWords(
                 ? Math.max(wStart + 0.05, (baseMs + next.offsetMs) / 1000)
                 : evEndSec;
             const wEnd = Math.max(wStart + 0.05, Math.min(nextStart, Math.min(evEndSec, estEnd)));
-            rawWords.push({ text: cur.text, start: wStart, end: wEnd });
+            const isCarryoverCandidate =
+              i === 0 &&
+              (cur.offsetMs ?? 0) === 0 &&
+              next !== undefined &&
+              next.offsetMs !== null &&
+              next.offsetMs >= 850 &&
+              next.offsetMs <= 1150;
+            rawWords.push({
+              text: cur.text,
+              start: wStart,
+              end: wEnd,
+              ...(isCarryoverCandidate ? { carryoverCandidate: true } : {}),
+            });
           }
           continue;
         }
@@ -303,6 +328,8 @@ const ZH_SENTENCE_END_RE = /(?:[。！？…?!]|吗|呢|吧|啊|呀|哦|嘛|啦|
 const JA_WEAK_ENDING_RE = /(?:だ|か|な|た|てよ|いよ)["'”’」』）】]*$/;
 const JA_TRAILING_PARTICLE_RE =
   /^(?:よ|ね|よね|か|な|の|わ|わよ|ぞ|ぜ|さ|かな|もん|じゃん|よな|のか|のだ|んだ)[。！？…?!]*$/;
+const JA_BACKWARD_CONTINUATION_RE =
+  /^(?:に|を|が|は|で|と|の|へ|も|や|から|まで|より|だけ|ばかり|ほど|くらい|ぐらい|など|って|て|てた|てる|ている|てく|ていく|てくる|てきた|てきます|てしまう|ちゃう|じゃう|た|だ|だっ|たら|だろ|だろう|です|ます|ました|ません|でした|でしょう|でしょ|ない|なかった|ぬ|ん|んだ|んだよ|んだね|のか|のだ|のに|ので|けど|けれど|けれども|だが|しかし|よ|ね|よね|よな|ぞ|ぜ|わ|わよ|か|かな|かも|な|なあ|さ|もん|じゃん|くれ|くれる|もらう|もらおう|やろう|あげる|あげよう|しまう|しまおう|う|よう|り|たり|だり)[。！？…?!]*$/;
 const KO_TRAILING_PARTICLE_RE = /^(?:요|다|까|죠|네|군|구나|야|지)[.!?…]*$/;
 const ZH_TRAILING_PARTICLE_RE = /^(?:吗|呢|吧|啊|呀|哦|嘛|啦|了)[。！？…?!]*$/;
 
@@ -313,6 +340,21 @@ function isTrailingParticleOnly(text: string, lang: ResegmentLang): boolean {
   if (lang === 'ko') return KO_TRAILING_PARTICLE_RE.test(t);
   if (lang === 'zh') return ZH_TRAILING_PARTICLE_RE.test(t);
   return false;
+}
+
+function isBackwardCarryover(
+  wordText: string,
+  prevText: string,
+  lang: ResegmentLang
+): boolean {
+  const t = (wordText || '').trim();
+  if (!t) return false;
+  if (lang === 'ja') {
+    if (JA_BACKWARD_CONTINUATION_RE.test(t)) return true;
+    if (JA_TURN_STARTER_RE.test(t)) return false;
+    return !endsWithNaturalEnding(prevText, lang) && t.length <= 3;
+  }
+  return isTrailingParticleOnly(t, lang);
 }
 
 function mergeOrphanParticleCues(cues: ResegmentedCue[], lang: ResegmentLang): ResegmentedCue[] {
@@ -394,7 +436,7 @@ export function resegmentTimedWords(
   const out: ResegmentedCue[] = [];
   let buf: TimedWord[] = [];
 
-  const flush = () => {
+  const flush = (nextStart?: number) => {
     if (buf.length === 0) return;
     const text = joinWordFragments(
       buf.map((w) => w.text),
@@ -402,7 +444,11 @@ export function resegmentTimedWords(
     );
     if (text) {
       const start = buf[0].start;
-      const end = Math.max(start + 0.15, buf[buf.length - 1].end);
+      const rawEnd = Math.max(start + 0.15, buf[buf.length - 1].end);
+      // Give the last word a natural 0.30s breathing tail without overlapping the next cue.
+      const maxAllowedEnd =
+        nextStart !== undefined ? Math.max(rawEnd, nextStart - 0.05) : rawEnd + 0.3;
+      const end = Math.min(maxAllowedEnd, rawEnd + 0.3);
       out.push({ start, end, text, words: buf });
     }
     buf = [];
@@ -413,7 +459,7 @@ export function resegmentTimedWords(
     const curNonSpeech = isNonSpeechText(cur.text);
 
     if (curNonSpeech) {
-      flush();
+      flush(cur.start);
       out.push({
         start: cur.start,
         end: Math.max(cur.start + 0.3, cur.end),
@@ -423,16 +469,80 @@ export function resegmentTimedWords(
       continue;
     }
 
+    const next = cleanWords[i + 1];
+
+    // YouTube ASR `json3` frequently flushes the last carryover word of an overflowing line at tOffsetMs=0
+    // followed by a synthetic ~1000ms window-init offset on the next word.
+    if (cur.carryoverCandidate && next && !isNonSpeechText(next.text)) {
+      if (buf.length > 0) {
+        const bufText = joinWordFragments(
+          buf.map((w) => w.text),
+          lang
+        );
+        if (isBackwardCarryover(cur.text, bufText, lang)) {
+          const attachedEnd = Math.min(next.start - 0.05, buf[buf.length - 1].end + 0.25);
+          buf.push({
+            text: cur.text,
+            start: buf[buf.length - 1].end,
+            end: Math.max(buf[buf.length - 1].end + 0.05, attachedEnd),
+          });
+          flush(next.start);
+          continue;
+        }
+        flush(cur.start);
+      } else if (out.length > 0 && !isNonSpeechText(out[out.length - 1].text)) {
+        const prevCue = out[out.length - 1];
+        if (isBackwardCarryover(cur.text, prevCue.text, lang)) {
+          const gapToCur = cur.start - prevCue.end;
+          const tailStart = prevCue.end;
+          const tailEnd =
+            gapToCur <= 0.6
+              ? Math.max(prevCue.end + 0.08, Math.min(next.start - 0.05, cur.end))
+              : Math.min(next.start - 0.05, prevCue.end + 0.25);
+          prevCue.words.push({
+            text: cur.text,
+            start: tailStart,
+            end: Math.max(tailStart + 0.05, tailEnd),
+          });
+          prevCue.end = Math.max(prevCue.end, tailEnd);
+          prevCue.text = joinWordFragments(
+            prevCue.words.map((w) => w.text),
+            lang
+          );
+          continue;
+        }
+      }
+
+      // If `cur` itself is already a complete utterance (e.g. "ないよ") followed by a turn starter/1s gap,
+      // flush it as its own cue instead of gluing it onto `next`.
+      if (
+        endsWithNaturalEnding(cur.text, lang) &&
+        (cur.text.length >= 3 || (lang === 'ja' && JA_TURN_STARTER_RE.test(next.text)))
+      ) {
+        buf.push(cur);
+        flush(next.start);
+        continue;
+      }
+
+      // Otherwise, `cur` belongs to the upcoming utterance at `next.start`; pull its start closer to `next.start`.
+      const pulledStart = Math.max(cur.start, next.start - 0.35);
+      buf.push({
+        text: cur.text,
+        start: pulledStart,
+        end: Math.max(pulledStart + 0.05, next.start),
+      });
+      continue;
+    }
+
     buf.push(cur);
 
-    const next = cleanWords[i + 1];
     if (!next) {
       flush();
       break;
     }
 
     if (isNonSpeechText(next.text)) {
-      flush();
+      flush(next.start);
       continue;
     }
 
@@ -460,7 +570,7 @@ export function resegmentTimedWords(
       curChars >= hardMaxChars;
 
     if (shouldSplit) {
-      flush();
+      flush(next.start);
     }
   }
 

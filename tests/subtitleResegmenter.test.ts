@@ -174,4 +174,106 @@ describe('Tier 2: Verbatim AI split+merge & character-timeline alignment', () =>
       'いいよ',
     ]);
   });
+
+  it('reattaches json3 1000ms-offset carryover words to the right sentence without time desync', () => {
+    const json3 = {
+      events: [
+        {
+          tStartMs: 113000,
+          dDurationMs: 3560,
+          segs: [
+            { utf8: 'どこ', tOffsetMs: 0 },
+            { utf8: 'で', tOffsetMs: 280 },
+            { utf8: '道', tOffsetMs: 479 },
+            { utf8: 'くくっ', tOffsetMs: 799 },
+            { utf8: 'て', tOffsetMs: 1320 },
+            { utf8: 'ん', tOffsetMs: 1439 },
+          ],
+        },
+        {
+          tStartMs: 117200,
+          dDurationMs: 5760,
+          segs: [
+            { utf8: 'だろう', tOffsetMs: 0 },
+            { utf8: 'のび太', tOffsetMs: 1000 },
+            { utf8: 'さん', tOffsetMs: 1400 },
+            { utf8: 'の', tOffsetMs: 1559 },
+            { utf8: '声', tOffsetMs: 1680 },
+            { utf8: 'だ', tOffsetMs: 1879 },
+            { utf8: 'わ', tOffsetMs: 1959 },
+            { utf8: 'なん', tOffsetMs: 2839 },
+            { utf8: 'で', tOffsetMs: 2919 },
+          ],
+        },
+        {
+          tStartMs: 120200,
+          dDurationMs: 2760,
+          segs: [
+            { utf8: 'ジャイアン', tOffsetMs: 0 },
+            { utf8: 'の', tOffsetMs: 480 },
+            { utf8: '家', tOffsetMs: 599 },
+          ],
+        },
+        {
+          tStartMs: 129679,
+          dDurationMs: 6441,
+          segs: [
+            { utf8: 'に', tOffsetMs: 0 },
+            { utf8: 'スバ', tOffsetMs: 1000 },
+            { utf8: 'と', tOffsetMs: 1521 },
+            { utf8: '掃除', tOffsetMs: 1640 },
+            { utf8: '押し付け', tOffsetMs: 2041 },
+            { utf8: 'られ', tOffsetMs: 2481 },
+          ],
+        },
+        {
+          tStartMs: 133400,
+          dDurationMs: 5520,
+          segs: [
+            { utf8: 'た', tOffsetMs: 0 },
+            { utf8: 'が', tOffsetMs: 1000 },
+            { utf8: 'ママ', tOffsetMs: 1160 },
+            { utf8: 'に', tOffsetMs: 1440 },
+            { utf8: '言わ', tOffsetMs: 1559 },
+            { utf8: 'れ', tOffsetMs: 1720 },
+            { utf8: 'た', tOffsetMs: 1880 },
+            { utf8: 'こと', tOffsetMs: 2000 },
+            { utf8: 'を', tOffsetMs: 2119 },
+            { utf8: '押し付け', tOffsetMs: 2479 },
+            { utf8: 'た', tOffsetMs: 2900 },
+            { utf8: 'よ', tOffsetMs: 3000 },
+          ],
+        },
+        {
+          tStartMs: 138920,
+          dDurationMs: 4000,
+          segs: [
+            { utf8: 'え', tOffsetMs: 0 },
+            { utf8: '仕方ない', tOffsetMs: 1000 },
+            { utf8: 'わ', tOffsetMs: 1679 },
+            { utf8: 'ね', tOffsetMs: 1880 },
+          ],
+        },
+      ],
+    };
+
+    const parsed = parseJson3TimedWords(json3, 'ja');
+    const cues = resegmentTimedWords(parsed.words, 'ja');
+    expect(cues.map((c) => c.text)).toEqual([
+      'どこで道くくってんだろう',
+      'のび太さんの声だわ',
+      'なんでジャイアンの家に',
+      'スバと掃除押し付けられた',
+      'がママに言われたことを押し付けたよ',
+      'え仕方ないわね',
+    ]);
+    // Ensure 'どこで道くくってんだろう' stays anchored around 113s-115s, not stretched to 117.6s
+    expect(cues[0].start).toBeCloseTo(113.0, 1);
+    expect(cues[0].end).toBeLessThan(115.5);
+    // Ensure 'なんでジャイアンの家に' stays around 120s-121.5s, not 129.68s
+    expect(cues[2].start).toBeCloseTo(120.04, 1);
+    expect(cues[2].end).toBeLessThan(122.0);
+    // Ensure 'え仕方ないわね' starts near 139.5s rather than 138.92s
+    expect(cues[5].start).toBeGreaterThanOrEqual(139.5);
+  });
 });
