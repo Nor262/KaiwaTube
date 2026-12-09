@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  Bookmark,
+  BookmarkCheck,
   BookOpen,
   Combine,
   Loader2,
@@ -22,6 +24,7 @@ import {
   type SourceLangPreference,
 } from '../i18n/languages';
 import { TRANSLATIONS } from '../i18n/translations';
+import { saveStudyItemToKaiwaTube } from '../services/kaiwatubeApi';
 import { InteractiveTokens } from './InteractiveTokens';
 
 interface RightStudyPanelProps {
@@ -87,6 +90,7 @@ export const RightStudyPanel: React.FC<RightStudyPanelProps> = ({
   const listRef = useRef<HTMLDivElement>(null);
   const [collapsed, setCollapsed] = useState(false);
   const [editMode, setEditMode] = useState(false);
+  const [savedKeys, setSavedKeys] = useState<Set<string>>(() => new Set());
   const targetLang = resolveTargetLang(settings);
   const dict = TRANSLATIONS[settings.uiLang] || TRANSLATIONS.vi;
 
@@ -332,6 +336,43 @@ export const RightStudyPanel: React.FC<RightStudyPanelProps> = ({
                             type="button"
                             onClick={(e) => {
                               e.stopPropagation();
+                              const key = `sentence:${cue.ja.trim()}`;
+                              const vid =
+                                new URLSearchParams(window.location.search).get('v') || undefined;
+                              void saveStudyItemToKaiwaTube(
+                                {
+                                  itemType: 'sentence',
+                                  sourceLang,
+                                  targetLang: resolveTargetLang(settings),
+                                  front: cue.ja,
+                                  meaning: cue.vi?.trim() || cue.ja,
+                                  videoId: vid,
+                                  videoTitle:
+                                    document.title?.replace(/\s*-\s*YouTube$/, '') || undefined,
+                                  timestampSec: Math.floor(cue.start || 0),
+                                },
+                                settings.apiBaseUrl
+                              ).then(() => {
+                                setSavedKeys((prev) => new Set(prev).add(key));
+                              });
+                            }}
+                            className={`p-1 rounded hover:bg-white/10 ${
+                              savedKeys.has(`sentence:${cue.ja.trim()}`)
+                                ? 'text-emerald-400'
+                                : 'text-neutral-400 hover:text-white'
+                            }`}
+                            title="Lưu câu vào Phòng Ôn tập"
+                          >
+                            {savedKeys.has(`sentence:${cue.ja.trim()}`) ? (
+                              <BookmarkCheck className="w-3.5 h-3.5" />
+                            ) : (
+                              <Bookmark className="w-3.5 h-3.5" />
+                            )}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
                               onAnalyzeCue(cue);
                             }}
                             className="p-1 rounded hover:bg-white/10 text-neutral-400 hover:text-[#f7c873]"
@@ -458,8 +499,47 @@ export const RightStudyPanel: React.FC<RightStudyPanelProps> = ({
                         key={idx}
                         className="p-2.5 rounded-lg bg-[#1c1c1c] border border-white/10 space-y-1"
                       >
-                        <div className="font-semibold text-[#ff6b72]">
-                          {g.pattern} {g.jlpt ? `(${g.jlpt})` : ''}
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="font-semibold text-[#ff6b72]">
+                            {g.pattern} {g.jlpt ? `(${g.jlpt})` : ''}
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const key = `grammar:${g.pattern.trim()}`;
+                              const vid =
+                                new URLSearchParams(window.location.search).get('v') || undefined;
+                              void saveStudyItemToKaiwaTube(
+                                {
+                                  itemType: 'grammar',
+                                  sourceLang,
+                                  targetLang: resolveTargetLang(settings),
+                                  front: g.pattern,
+                                  reading: g.formula || '',
+                                  meaning: g.meaning || g.pattern,
+                                  note: g.explanation || '',
+                                  videoId: vid,
+                                  videoTitle:
+                                    document.title?.replace(/\s*-\s*YouTube$/, '') || undefined,
+                                },
+                                settings.apiBaseUrl
+                              ).then(() => {
+                                setSavedKeys((prev) => new Set(prev).add(key));
+                              });
+                            }}
+                            className={`px-2 py-0.5 rounded border text-[10px] font-medium flex items-center gap-1 ${
+                              savedKeys.has(`grammar:${g.pattern.trim()}`)
+                                ? 'bg-emerald-950/60 border-emerald-500/40 text-emerald-300'
+                                : 'bg-[#141414] border-white/15 text-neutral-300 hover:text-white'
+                            }`}
+                          >
+                            {savedKeys.has(`grammar:${g.pattern.trim()}`) ? (
+                              <BookmarkCheck className="w-3 h-3" />
+                            ) : (
+                              <Bookmark className="w-3 h-3" />
+                            )}
+                            <span>{savedKeys.has(`grammar:${g.pattern.trim()}`) ? 'Đã lưu' : 'Lưu'}</span>
+                          </button>
                         </div>
                         {g.formula && (
                           <div className="text-xs font-mono text-neutral-300">{g.formula}</div>

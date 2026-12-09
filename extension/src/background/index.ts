@@ -44,10 +44,18 @@ chrome.runtime.onMessage.addListener((message: ProxyFetchRequest, _sender, sendR
 
   (async () => {
     try {
+      const host = new URL(message.url).hostname;
+      const isKaiwaTubeHost =
+        host === 'kaiwatube.hostbynor.id.vn' ||
+        host === 'kaiwatube.vercel.app' ||
+        host.endsWith('.vercel.app') ||
+        host === 'localhost' ||
+        host === '127.0.0.1';
       const res = await fetch(message.url, {
         method: message.method || 'GET',
         headers: message.headers,
         body: message.body,
+        credentials: isKaiwaTubeHost ? 'include' : 'omit',
         signal: AbortSignal.timeout(message.timeoutMs || 25_000),
       });
       const text = await res.text();

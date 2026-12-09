@@ -103,6 +103,57 @@ export async function lookupWord(
   }
 }
 
+export interface ExtensionStudyDraft {
+  itemType: 'vocab' | 'sentence' | 'grammar';
+  sourceLang: LearnLang;
+  targetLang: UiLang;
+  front: string;
+  reading?: string;
+  meaning: string;
+  pos?: string;
+  note?: string;
+  contextSentence?: string;
+  audioUrl?: string;
+  videoId?: string;
+  videoTitle?: string;
+  timestampSec?: number;
+}
+
+const EXT_STUDY_STORAGE_KEY = 'kaiwatube_ext_saved_study_v1';
+
+export async function saveStudyItemToKaiwaTube(
+  draft: ExtensionStudyDraft,
+  apiBaseUrl: string
+): Promise<{ ok: boolean; synced: boolean }> {
+  const base = normalizeApiBase(apiBaseUrl);
+  const payload: ExtensionStudyDraft = {
+    ...draft,
+    meaning: draft.meaning?.trim() || draft.front,
+  };
+  try {
+    await bgFetchJson(`${base}/api/study-items`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    return { ok: true, synced: true };
+  } catch {
+    if (typeof chrome !== 'undefined' && chrome.storage?.local) {
+      const prev = await chrome.storage.local.get(EXT_STUDY_STORAGE_KEY);
+      const list = Array.isArray(prev?.[EXT_STUDY_STORAGE_KEY])
+        ? prev[EXT_STUDY_STORAGE_KEY]
+        : [];
+      const key = `${payload.itemType}:${payload.sourceLang}:${payload.front.trim().toLowerCase()}`;
+      const next = [
+        { ...payload, key, savedAt: Date.now() },
+        ...list.filter((x: any) => x?.key !== key),
+      ].slice(0, 500);
+      await chrome.storage.local.set({ [EXT_STUDY_STORAGE_KEY]: next });
+    }
+    return { ok: true, synced: false };
+  }
+}
+
 export async function translateBatch(
   texts: string[],
   sl: string = 'auto',

@@ -12,16 +12,29 @@ import {
   ChevronDown,
   ChevronUp,
   RotateCcw,
+  Bookmark,
+  BookmarkCheck,
+  Sparkles,
 } from 'lucide-react';
 import { JapaneseAnalysisResult } from '../types';
-import { InteractiveJapaneseText } from './InteractiveJapaneseText';
+import { InteractiveJapaneseText, type SaveStudyDraft } from './InteractiveJapaneseText';
 import type { LearnLang, UiLang } from '../i18n/languages';
+import { buildStudyItemKey } from '../services/studyExerciseEngine';
+import {
+  suggestSimilarStructuresWithGemini,
+  type SimilarStructureSuggestion,
+} from '../services/gemini';
 
 interface AnalysisTabPanelProps {
   geminiModel: string;
   apiKey: string;
   sourceLang?: LearnLang;
   targetLang?: UiLang;
+  videoId?: string;
+  videoTitle?: string;
+  timestampSec?: number;
+  savedItemKeys?: Set<string>;
+  onSaveStudyItem?: (draft: SaveStudyDraft) => void;
   analyzing: boolean;
   analysisError: string | null;
   analysis: JapaneseAnalysisResult | null;
@@ -53,6 +66,11 @@ export const AnalysisTabPanel: React.FC<AnalysisTabPanelProps> = ({
   apiKey,
   sourceLang = 'ja',
   targetLang = 'vi',
+  videoId,
+  videoTitle,
+  timestampSec,
+  savedItemKeys,
+  onSaveStudyItem,
   analyzing,
   analysisError,
   analysis,
@@ -60,7 +78,35 @@ export const AnalysisTabPanel: React.FC<AnalysisTabPanelProps> = ({
   onRetry,
 }) => {
   const [collapsedKanji, setCollapsedKanji] = useState<Record<string, boolean>>({});
+  const [similarMap, setSimilarMap] = useState<Record<number, SimilarStructureSuggestion[]>>({});
+  const [similarLoadingIdx, setSimilarLoadingIdx] = useState<number | null>(null);
   const langCopy = ANALYSIS_COPY_BY_LANG[sourceLang] || ANALYSIS_COPY_BY_LANG.ja;
+
+  const handleLoadSimilarGrammar = async (idx: number, pattern: string, meaning: string) => {
+    if (!apiKey.trim()) {
+      onOpenSettings();
+      return;
+    }
+    setSimilarLoadingIdx(idx);
+    try {
+      const res = await suggestSimilarStructuresWithGemini(
+        apiKey,
+        {
+          pattern,
+          meaning,
+          contextSentence: analysis?.text,
+          sourceLang,
+          targetLang,
+        },
+        geminiModel
+      );
+      setSimilarMap((prev) => ({ ...prev, [idx]: res.suggestions }));
+    } catch {
+      // ignore silently in panel
+    } finally {
+      setSimilarLoadingIdx(null);
+    }
+  };
 
   const toggleKanjiExpand = (kanji: string) => {
     setCollapsedKanji((prev) => ({ ...prev, [kanji]: !prev[kanji] }));
@@ -137,6 +183,13 @@ export const AnalysisTabPanel: React.FC<AnalysisTabPanelProps> = ({
                 geminiModel={geminiModel}
                 sourceLang={sourceLang}
                 targetLang={targetLang}
+                contextSentence={analysis.text}
+                contextTranslation={analysis.translation}
+                videoId={videoId}
+                videoTitle={videoTitle}
+                timestampSec={timestampSec}
+                savedItemKeys={savedItemKeys}
+                onSaveStudyItem={onSaveStudyItem}
               />
             </div>
 
@@ -239,6 +292,100 @@ export const AnalysisTabPanel: React.FC<AnalysisTabPanelProps> = ({
                     <div className="text-[12px] text-[var(--text-secondary)] leading-[1.5]">
                       {g.explanation}
                     </div>
+
+                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                      {onSaveStudyItem && (() => {
+                        const isSaved = Boolean(
+                          savedItemKeys?.has(buildStudyItemKey('grammar', sourceLang, g.pattern))
+                        );
+                        return (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onSaveStudyItem({
+                                itemType: 'grammar',
+                                sourceLang,
+                                targetLang,
+                                front: g.pattern,
+                                reading: g.formula || undefined,
+                                meaning: g.meaning,
+                                note: g.explanation,
+                                contextSentence: analysis.text,
+                                contextTranslation: analysis.translation,
+                                videoId,
+                                videoTitle,
+                                timestampSec,
+                              })
+                            }
+                            className={`kt-btn kt-btn--sm text-[11.5px] ${
+                              isSaved ? 'border-emerald-500 text-emerald-400' : ''
+                            }`}
+                          >
+                            {isSaved ? (
+                              <BookmarkCheck className="w-3.5 h-3.5" />
+                            ) : (
+                              <Bookmark className="w-3.5 h-3.5" />
+                            )}
+                            {isSaved ? 'Đã lưu' : 'Lưu ngữ pháp'}
+                          </button>
+                        );
+                      })()}
+
+                      <button
+                        type="button"
+                        onClick={() => void handleLoadSimilarGrammar(i, g.pattern, g.meaning)}
+                        disabled={similarLoadingIdx === i}
+                        className="kt-btn kt-btn--sm text-[11.5px]"
+                      >
+                        {similarLoadingIdx === i ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <Sparkles className="w-3.5 h-3.5" />
+                        )}
+                        Cấu trúc tương tự
+                      </button>
+                    </div>
+
+                    {similarMap[i] && similarMap[i].length > 0 && (
+                      <div className="pt-2 border-t border-[var(--border)] space-y-1.5">
+                        {similarMap[i].map((sg, sIdx) => (
+                          <div
+                            key={sIdx}
+                            className="p-2.5 rounded-[8px] bg-[var(--bg)] border border-[var(--border)] text-[12px] space-y-1"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <span className="font-semibold text-[var(--text)]">{sg.pattern}</span>
+                                {sg.register && <span className="kt-badge">{sg.register}</span>}
+                              </div>
+                              {onSaveStudyItem && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    onSaveStudyItem({
+                                      itemType: 'grammar',
+                                      sourceLang,
+                                      targetLang,
+                                      front: sg.pattern,
+                                      reading: sg.formula,
+                                      meaning: sg.meaning,
+                                      note: sg.difference,
+                                      contextSentence: sg.example,
+                                      contextTranslation: sg.exampleTranslation,
+                                    })
+                                  }
+                                  className="kt-btn kt-btn--sm text-[11px]"
+                                >
+                                  Lưu
+                                </button>
+                              )}
+                            </div>
+                            <div className="text-[var(--text-secondary)]">{sg.meaning}</div>
+                            <div className="text-[var(--muted)]">{sg.difference}</div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 ))}
               </div>

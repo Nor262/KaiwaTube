@@ -24,7 +24,9 @@ export type DbTableName =
   | 'user_subtitles'
   | 'subtitle_reports'
   | 'kanji_mnemonics'
-  | 'revoked_oidc_sessions';
+  | 'revoked_oidc_sessions'
+  | 'study_items'
+  | 'study_review_logs';
 
 export interface DbClient {
   dialect: 'postgres' | 'sqlite';
@@ -45,6 +47,8 @@ const VALID_TABLES = new Set<DbTableName>([
   'subtitle_reports',
   'kanji_mnemonics',
   'revoked_oidc_sessions',
+  'study_items',
+  'study_review_logs',
 ]);
 
 let clientPromise: Promise<DbClient> | null = null;
@@ -269,11 +273,45 @@ async function createSqliteClient(dbPath: string): Promise<DbClient> {
       expires_at INTEGER NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS study_items (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      item_key TEXT NOT NULL,
+      item_type TEXT NOT NULL,
+      source_lang TEXT NOT NULL DEFAULT 'ja',
+      target_lang TEXT NOT NULL DEFAULT 'vi',
+      front TEXT NOT NULL,
+      reading TEXT NOT NULL DEFAULT '',
+      meaning TEXT NOT NULL,
+      pos TEXT NOT NULL DEFAULT '',
+      note TEXT NOT NULL DEFAULT '',
+      context_sentence TEXT NOT NULL DEFAULT '',
+      context_translation TEXT NOT NULL DEFAULT '',
+      audio_url TEXT NOT NULL DEFAULT '',
+      video_id TEXT NOT NULL DEFAULT '',
+      video_title TEXT NOT NULL DEFAULT '',
+      timestamp_sec REAL NOT NULL DEFAULT 0,
+      fsrs_json TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE(user_id, item_key)
+    );
+
+    CREATE TABLE IF NOT EXISTS study_review_logs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      study_item_id INTEGER REFERENCES study_items(id) ON DELETE SET NULL,
+      rating INTEGER NOT NULL,
+      reviewed_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+
     CREATE INDEX IF NOT EXISTS idx_community_sub_video ON community_subtitles(video_id);
     CREATE INDEX IF NOT EXISTS idx_user_sub_lookup ON user_subtitles(user_id, video_id);
     CREATE INDEX IF NOT EXISTS idx_favorites_user ON favorites(user_id, item_type);
     CREATE INDEX IF NOT EXISTS idx_revoked_oidc_sid ON revoked_oidc_sessions(sid);
     CREATE INDEX IF NOT EXISTS idx_revoked_oidc_sub ON revoked_oidc_sessions(sub);
+    CREATE INDEX IF NOT EXISTS idx_study_items_user ON study_items(user_id, source_lang, item_type);
+    CREATE INDEX IF NOT EXISTS idx_study_logs_user ON study_review_logs(user_id, reviewed_at);
   `);
 
   const userCols = db.prepare('PRAGMA table_info(users)').all() as { name: string }[];

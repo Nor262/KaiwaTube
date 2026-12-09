@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { ChevronDown, Lightbulb, Loader2, Pin, Puzzle, Volume2, X } from 'lucide-react';
+import { Bookmark, BookmarkCheck, ChevronDown, Lightbulb, Loader2, Pin, Puzzle, Volume2, X } from 'lucide-react';
 import { KanjiInfo, TokenizedWord, WordInfo } from '../types';
 import { generateKanjiMnemonicWithGemini } from '../services/geminiClient';
-import { lookupKanji, lookupWord } from '../services/kaiwatubeApi';
+import { lookupKanji, lookupWord, saveStudyItemToKaiwaTube } from '../services/kaiwatubeApi';
 import { extractUniqueKanjiChars } from '../services/kuromojiEngine';
 import type { LearnLang, UiLang } from '../i18n/languages';
 import { TRANSLATIONS } from '../i18n/translations';
@@ -78,6 +78,12 @@ export const WordPopover: React.FC<WordPopoverProps> = ({
   const [mnemonicLoadingChar, setMnemonicLoadingChar] = useState<string | null>(null);
   const [mnemonicError, setMnemonicError] = useState<string | null>(null);
   const [showOtherMeanings, setShowOtherMeanings] = useState(false);
+  const [savedStudy, setSavedStudy] = useState(false);
+  const [savingStudy, setSavingStudy] = useState(false);
+
+  useEffect(() => {
+    setSavedStudy(false);
+  }, [token.surface]);
 
   useEffect(() => {
     let cancelled = false;
@@ -199,6 +205,47 @@ export const WordPopover: React.FC<WordPopoverProps> = ({
         </div>
 
         <div className="flex items-center gap-1 shrink-0">
+          <button
+            type="button"
+            disabled={savingStudy}
+            onClick={async () => {
+              if (savingStudy) return;
+              setSavingStudy(true);
+              try {
+                const vid = new URLSearchParams(window.location.search).get('v') || undefined;
+                await saveStudyItemToKaiwaTube(
+                  {
+                    itemType: 'vocab',
+                    sourceLang,
+                    targetLang,
+                    front: wordInfo?.word || token.surface,
+                    reading: wordInfo?.ipa || wordInfo?.reading || token.reading || '',
+                    pos: wordInfo?.pos || primaryMeaning?.kind || '',
+                    meaning:
+                      primaryMeaning?.mean ||
+                      token.surface,
+                    note: '',
+                    audioUrl: wordInfo?.audioUrl || undefined,
+                    videoId: vid,
+                    videoTitle: document.title?.replace(/\s*-\s*YouTube$/, '') || undefined,
+                  },
+                  apiBaseUrl
+                );
+                setSavedStudy(true);
+              } finally {
+                setSavingStudy(false);
+              }
+            }}
+            className={`px-2 py-1 rounded border text-[10px] font-semibold uppercase tracking-wider flex items-center gap-1 transition-colors ${
+              savedStudy
+                ? 'bg-emerald-950/60 border-emerald-500/40 text-emerald-300'
+                : 'bg-[#1a1a1a] border-white/15 text-neutral-300 hover:text-white'
+            }`}
+            title={savedStudy ? 'Đã lưu' : 'Lưu ôn tập'}
+          >
+            {savedStudy ? <BookmarkCheck className="w-3 h-3" /> : <Bookmark className="w-3 h-3" />}
+            <span>{savedStudy ? 'Đã lưu' : 'Lưu'}</span>
+          </button>
           {onTogglePin && (
             <button
               type="button"

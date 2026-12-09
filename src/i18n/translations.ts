@@ -61,6 +61,22 @@ export interface TranslationDict {
   extFontSize: string;
   extSourceLang: string;
   extSaved: string;
+  navStudy: string;
+  studyTitle: string;
+  studyDueToday: string;
+  studyStreak: string;
+  studyMastered: string;
+  studySaveCard: string;
+  studySaved: string;
+  studyTabNotebook: string;
+  studyTabFlashcard: string;
+  studyTabCloze: string;
+  studyTabTranslate: string;
+  studyTabBuilder: string;
+  studyTabQuiz: string;
+  studyAddManual: string;
+  studyExportAnki: string;
+  studySimilarStructures: string;
 }
 
 export const TRANSLATIONS: Record<UiLang, TranslationDict> = {
@@ -125,6 +141,22 @@ export const TRANSLATIONS: Record<UiLang, TranslationDict> = {
     extFontSize: 'Cỡ chữ phụ đề trên video',
     extSourceLang: 'Ngôn ngữ video (CC)',
     extSaved: 'Đã lưu',
+    navStudy: 'Ôn tập',
+    studyTitle: 'Phòng Ôn tập',
+    studyDueToday: 'Cần ôn hôm nay',
+    studyStreak: 'Chuỗi ngày học',
+    studyMastered: 'Đã thuộc',
+    studySaveCard: 'Lưu thẻ',
+    studySaved: 'Đã lưu',
+    studyTabNotebook: 'Sổ tay',
+    studyTabFlashcard: 'Flashcard',
+    studyTabCloze: 'Điền từ & Trợ từ',
+    studyTabTranslate: 'Dịch & Nói',
+    studyTabBuilder: 'Ghép câu & Nghe',
+    studyTabQuiz: 'Trắc nghiệm',
+    studyAddManual: 'Thêm thẻ',
+    studyExportAnki: 'Xuất Anki (.tsv)',
+    studySimilarStructures: 'Cấu trúc tương tự',
   },
   en: {
     navHome: 'Home',
@@ -187,6 +219,22 @@ export const TRANSLATIONS: Record<UiLang, TranslationDict> = {
     extFontSize: 'Subtitle font size',
     extSourceLang: 'Video language (CC)',
     extSaved: 'Saved',
+    navStudy: 'Study Hub',
+    studyTitle: 'Study Hub',
+    studyDueToday: 'Due today',
+    studyStreak: 'Day streak',
+    studyMastered: 'Mastered',
+    studySaveCard: 'Save card',
+    studySaved: 'Saved',
+    studyTabNotebook: 'Notebook',
+    studyTabFlashcard: 'Flashcards',
+    studyTabCloze: 'Cloze & Particles',
+    studyTabTranslate: 'Translate & Speak',
+    studyTabBuilder: 'Builder & Listen',
+    studyTabQuiz: 'Quiz',
+    studyAddManual: 'Add card',
+    studyExportAnki: 'Export Anki (.tsv)',
+    studySimilarStructures: 'Similar structures',
   },
   ja: {
     navHome: 'ホーム',
@@ -249,6 +297,22 @@ export const TRANSLATIONS: Record<UiLang, TranslationDict> = {
     extFontSize: '字幕フォントサイズ',
     extSourceLang: '動画の言語 (CC)',
     extSaved: '保存しました',
+    navStudy: '復習',
+    studyTitle: '学習・復習ハブ',
+    studyDueToday: '今日の復習',
+    studyStreak: '連続学習',
+    studyMastered: '習得済み',
+    studySaveCard: '保存',
+    studySaved: '保存済み',
+    studyTabNotebook: 'ノート',
+    studyTabFlashcard: '単語カード',
+    studyTabCloze: '穴埋め・助詞',
+    studyTabTranslate: '翻訳・スピーキング',
+    studyTabBuilder: '並べ替え・聴解',
+    studyTabQuiz: 'クイズ',
+    studyAddManual: 'カード追加',
+    studyExportAnki: 'Anki出力 (.tsv)',
+    studySimilarStructures: '類似表現',
   },
   ko: {
     navHome: '홈',
@@ -311,6 +375,22 @@ export const TRANSLATIONS: Record<UiLang, TranslationDict> = {
     extFontSize: '자막 글자 크기',
     extSourceLang: '동영상 언어 (CC)',
     extSaved: '저장됨',
+    navStudy: '복습',
+    studyTitle: '학습 복습 허브',
+    studyDueToday: '오늘 복습',
+    studyStreak: '연속 학습',
+    studyMastered: '암기 완료',
+    studySaveCard: '카드 저장',
+    studySaved: '저장됨',
+    studyTabNotebook: '단어장',
+    studyTabFlashcard: '플래시카드',
+    studyTabCloze: '빈칸·조사',
+    studyTabTranslate: '번역·말하기',
+    studyTabBuilder: '문장 완성·듣기',
+    studyTabQuiz: '퀴즈',
+    studyAddManual: '카드 추가',
+    studyExportAnki: 'Anki 내보내기 (.tsv)',
+    studySimilarStructures: '유사 문형',
   },
   zh: {
     navHome: '首页',
@@ -373,5 +453,21 @@ export const TRANSLATIONS: Record<UiLang, TranslationDict> = {
     extFontSize: '视频字幕字号',
     extSourceLang: '视频语言 (CC)',
     extSaved: '已保存',
+    navStudy: '复习',
+    studyTitle: '学习复习中心',
+    studyDueToday: '今日待复习',
+    studyStreak: '连续学习',
+    studyMastered: '已掌握',
+    studySaveCard: '保存卡片',
+    studySaved: '已保存',
+    studyTabNotebook: '笔记本',
+    studyTabFlashcard: '闪卡',
+    studyTabCloze: '填空与虚词',
+    studyTabTranslate: '翻译与口语',
+    studyTabBuilder: '组句与听写',
+    studyTabQuiz: '测验',
+    studyAddManual: '添加卡片',
+    studyExportAnki: '导出 Anki (.tsv)',
+    studySimilarStructures: '相似句型',
   },
 };

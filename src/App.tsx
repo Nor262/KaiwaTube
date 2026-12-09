@@ -23,14 +23,19 @@ import {
   Menu,
   Moon,
   Sun,
+  GraduationCap,
+  Bookmark,
+  BookmarkCheck,
 } from 'lucide-react';
 import {
   ActiveSubtitleSourceKind,
   FavoriteItem,
   FavoriteItemType,
+  ReviewRating,
   JapaneseAnalysisResult,
   PlaylistItem,
   SavedSubtitleTrack,
+  StudyItem,
   SubtitleCue,
   User,
   YouTubeSearchPlaylist,
@@ -79,17 +84,30 @@ import {
   pushAppUrl,
   replaceAppUrl,
 } from './utils/urlState';
-import { InteractiveJapaneseText } from './components/InteractiveJapaneseText';
+import { InteractiveJapaneseText, SaveStudyDraft } from './components/InteractiveJapaneseText';
 import { TranscriptCueCard } from './components/TranscriptCueCard';
 import { AuthModal } from './components/AuthModal';
 import { AdminPanelModal } from './components/AdminPanelModal';
 import { HomeFeedView, RecentWatchItem } from './components/HomeFeedView';
 import { YouTubeSearchView } from './components/YouTubeSearchView';
 import { FavoritesView } from './components/FavoritesView';
+import { StudyHubView } from './components/StudyHubView';
 import { SubtitleControlBar } from './components/SubtitleControlBar';
 import { AnalysisTabPanel } from './components/AnalysisTabPanel';
 import { SettingsModal } from './components/SettingsModal';
 import { CustomSelect } from './components/CustomSelect';
+import { computeStudyStats, scheduleFsrsReview } from './services/srsEngine';
+import { buildStudyItemKey } from './services/studyExerciseEngine';
+import {
+  createDraftStudyItem,
+  deleteStudyItemApi,
+  fetchStudyDataApi,
+  loadLocalStudyData,
+  recordStudyReviewApi,
+  saveLocalStudyData,
+  syncGuestStudyItemsApi,
+  upsertStudyItemApi,
+} from './services/studyStore';
 import {
   DEFAULT_GEMINI_MODEL,
   resolveActiveGeminiModel,
@@ -173,8 +191,29 @@ export function App() {
 
   // Navigation & Route Mode
   const [appMode, setAppMode] = useState<
-    'home' | 'watch' | 'search' | 'favorites' | 'not_found'
+    'home' | 'watch' | 'search' | 'favorites' | 'study' | 'not_found'
   >('home');
+
+  // Study Hub state (guest localStorage + server sync)
+  const [studyItems, setStudyItems] = useState<StudyItem[]>(() => loadLocalStudyData().items);
+  const [studyReviewDates, setStudyReviewDates] = useState<string[]>(
+    () => loadLocalStudyData().reviewDates
+  );
+  const studyStats = useMemo(
+    () => computeStudyStats(studyItems, studyReviewDates),
+    [studyItems, studyReviewDates]
+  );
+  const savedStudyKeys = useMemo(() => {
+    const keys = new Set<string>();
+    for (const item of studyItems) {
+      keys.add(item.itemKey || buildStudyItemKey(item.itemType, item.sourceLang, item.front));
+    }
+    return keys;
+  }, [studyItems]);
+
+  useEffect(() => {
+    saveLocalStudyData(studyItems, studyReviewDates);
+  }, [studyItems, studyReviewDates]);
   const [searchQuery, setSearchQuery] = useState('');
   const [urlInput, setUrlInput] = useState('');
   const [recentItems, setRecentItems] = useState<RecentWatchItem[]>(loadRecentFromStorage);
@@ -403,6 +442,33 @@ export function App() {
     }, 3500);
   }, []);
 
+  const handleSaveStudyItem = useCallback(
+    async (draft: SaveStudyDraft) => {
+      const key = buildStudyItemKey(draft.itemType, draft.sourceLang, draft.front);
+      if (savedStudyKeys.has(key)) {
+        showToast('Đã có trong sổ tay ôn tập.');
+        return;
+      }
+      const created = createDraftStudyItem({
+        ...draft,
+        meaning: draft.meaning?.trim() || draft.front,
+      });
+      setStudyItems((prev) => [created, ...prev]);
+      showToast(t('studySaved'));
+      if (currentUser) {
+        try {
+          const saved = await upsertStudyItemApi(created);
+          setStudyItems((prev) =>
+            prev.map((x) => (x.itemKey === created.itemKey ? saved : x))
+          );
+        } catch {
+          // Keep optimistic local item
+        }
+      }
+    },
+    [currentUser, savedStudyKeys, showToast, t]
+  );
+
   const recordRecentWatch = useCallback((item: Omit<RecentWatchItem, 'updatedAt'>) => {
     if (!item.videoId) return;
     setRecentItems((prev) => {
@@ -447,6 +513,17 @@ export function App() {
       if (user) {
         const favs = await fetchFavorites().catch(() => []);
         if (active) setFavorites(favs);
+        const localStudy = loadLocalStudyData();
+        const synced =
+          localStudy.items.length > 0
+            ? await syncGuestStudyItemsApi(localStudy.items).catch(() => null)
+            : await fetchStudyDataApi().catch(() => null);
+        if (active && synced) {
+          setStudyItems(synced.items);
+          setStudyReviewDates((prev) =>
+            Array.from(new Set([...prev, ...synced.reviewDates])).sort()
+          );
+        }
       }
     })();
     return () => {
@@ -1143,6 +1220,12 @@ export function App() {
       else if (syncUrl === 'replace') replaceAppUrl(state);
       return;
     }
+    if (state.mode === 'study') {
+      setAppMode('study');
+      if (syncUrl === 'push') pushAppUrl(state);
+      else if (syncUrl === 'replace') replaceAppUrl(state);
+      return;
+    }
     if (state.mode === 'not_found') {
       setAppMode('not_found');
       return;
@@ -1730,6 +1813,30 @@ export function App() {
             </span>
           )}
         </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setAppMode('study');
+            pushAppUrl({ mode: 'study' });
+            if (closeMobileDrawer) setMobileMenuOpen(false);
+          }}
+          aria-current={appMode === 'study' ? 'page' : undefined}
+          className={`kt-nav-item ${collapsed ? 'justify-center px-0' : ''}`}
+          title={t('navStudy')}
+        >
+          <GraduationCap strokeWidth={1.5} />
+          {!collapsed && (
+            <span className="truncate flex items-center gap-1.5">
+              <span>{t('navStudy')}</span>
+              {studyStats.dueToday > 0 && (
+                <span className="px-1.5 py-0.5 text-[10px] rounded-full bg-[var(--accent)] text-white font-semibold leading-none">
+                  {studyStats.dueToday}
+                </span>
+              )}
+            </span>
+          )}
+        </button>
       </nav>
 
       <div className="space-y-1 w-full pt-3 border-t border-[var(--border)]">
@@ -2085,6 +2192,64 @@ export function App() {
               onOpenAuthModal={() => setShowAuthModal(true)}
               onBackToPlayer={goHome}
             />
+          ) : appMode === 'study' ? (
+            <StudyHubView
+              items={studyItems}
+              stats={studyStats}
+              apiKey={apiKey}
+              geminiModel={geminiModel}
+              onSaveItem={handleSaveStudyItem}
+              onReviewItem={async (item, rating: ReviewRating) => {
+                const { nextFsrs } = scheduleFsrsReview(item.fsrs, rating);
+                const nowIso = new Date().toISOString();
+                const today = nowIso.slice(0, 10);
+                setStudyItems((prev) =>
+                  prev.map((x) =>
+                    x.itemKey === item.itemKey || x.id === item.id
+                      ? { ...x, fsrs: nextFsrs, updatedAt: nowIso }
+                      : x
+                  )
+                );
+                setStudyReviewDates((prev) =>
+                  prev.includes(today) ? prev : [...prev, today].sort()
+                );
+                if (currentUser && item.serverId) {
+                  try {
+                    const updated = await recordStudyReviewApi(item.serverId, {
+                      fsrs: nextFsrs,
+                      rating,
+                    });
+                    setStudyItems((prev) =>
+                      prev.map((x) =>
+                        x.serverId === updated.serverId || x.itemKey === updated.itemKey
+                          ? updated
+                          : x
+                      )
+                    );
+                  } catch {
+                    // Keep local update
+                  }
+                }
+              }}
+              onDeleteItem={async (item) => {
+                setStudyItems((prev) =>
+                  prev.filter(
+                    (x) => !(x.itemKey === item.itemKey || x.id === item.id)
+                  )
+                );
+                if (currentUser && item.serverId) {
+                  try {
+                    await deleteStudyItemApi(item.serverId);
+                  } catch {
+                    // Ignore
+                  }
+                }
+              }}
+              onOpenVideoAt={(vid, sec) => {
+                void loadYouTubeVideo(vid, { startTime: sec || 0, syncUrl: 'push' });
+              }}
+              onOpenSettings={() => setShowSettings(true)}
+            />
           ) : appMode === 'not_found' ? (
             <main className="flex-1 overflow-y-auto bg-[var(--bg)] py-12">
               <div className="kt-workspace">
@@ -2208,6 +2373,11 @@ export function App() {
                           sourceLang={effectiveSourceLang}
                           targetLang={targetLang}
                           showPronunciation={showPronunciation}
+                          videoId={videoId || undefined}
+                          videoTitle={seriesTitle || undefined}
+                          timestampSec={activeCue.start}
+                          savedItemKeys={savedStudyKeys}
+                          onSaveStudyItem={handleSaveStudyItem}
                           onHoverChange={handleWordHoverChange}
                           onSentenceClick={() => handleAnalyzeCue(activeCue)}
                         />
@@ -2284,14 +2454,48 @@ export function App() {
                     <Repeat className="w-4 h-4" strokeWidth={1.5} />
                   </button>
                   {(activeCue || selectedCue) && (
-                    <button
-                      type="button"
-                      onClick={() => handleAnalyzeCue((activeCue || selectedCue)!)}
-                      className="kt-btn"
-                    >
-                      <BookOpen className="w-4 h-4 text-[var(--grammar)]" strokeWidth={1.5} />
-                      {t('btnAiExplain')}
-                    </button>
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => handleAnalyzeCue((activeCue || selectedCue)!)}
+                        className="kt-btn"
+                      >
+                        <BookOpen className="w-4 h-4 text-[var(--grammar)]" strokeWidth={1.5} />
+                        {t('btnAiExplain')}
+                      </button>
+                      {(() => {
+                        const targetCue = (activeCue || selectedCue)!;
+                        const isSaved = savedStudyKeys.has(
+                          buildStudyItemKey('sentence', effectiveSourceLang, targetCue.ja)
+                        );
+                        return (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void handleSaveStudyItem({
+                                itemType: 'sentence',
+                                sourceLang: effectiveSourceLang,
+                                targetLang,
+                                front: targetCue.ja,
+                                meaning: targetCue.vi?.trim() || targetCue.ja,
+                                videoId: videoId || undefined,
+                                videoTitle: seriesTitle || undefined,
+                                timestampSec: targetCue.start,
+                              })
+                            }
+                            className={`kt-btn ${isSaved ? 'border-[var(--accent-border)] text-[var(--accent)]' : ''}`}
+                            title={t('studySaveCard')}
+                          >
+                            {isSaved ? (
+                              <BookmarkCheck className="w-4 h-4" strokeWidth={1.5} />
+                            ) : (
+                              <Bookmark className="w-4 h-4" strokeWidth={1.5} />
+                            )}
+                            {isSaved ? t('studySaved') : t('studySaveCard')}
+                          </button>
+                        );
+                      })()}
+                    </>
                   )}
                   <CustomSelect
                     value={sourceLangPref}
@@ -2517,6 +2721,12 @@ export function App() {
                           canMergeBelow={cueIdx < cues.length - 1}
                           apiKey={apiKey}
                           geminiModel={geminiModel}
+                          sourceLang={effectiveSourceLang}
+                          targetLang={targetLang}
+                          videoId={videoId || undefined}
+                          videoTitle={seriesTitle || undefined}
+                          savedItemKeys={savedStudyKeys}
+                          onSaveStudyItem={handleSaveStudyItem}
                           onWordHoverChange={handleWordHoverChange}
                           onJumpToCue={handleTranscriptJump}
                           onAnalyzeCue={handleTranscriptAnalyze}
@@ -2534,6 +2744,10 @@ export function App() {
                       apiKey={apiKey}
                       sourceLang={effectiveSourceLang}
                       targetLang={targetLang}
+                      videoId={videoId || undefined}
+                      videoTitle={seriesTitle || undefined}
+                      savedItemKeys={savedStudyKeys}
+                      onSaveStudyItem={handleSaveStudyItem}
                       analyzing={analyzing}
                       analysisError={analysisError}
                       analysis={analysis}
@@ -2638,6 +2852,18 @@ export function App() {
           setCurrentUser(user);
           setAuthStatus('authenticated');
           void fetchFavorites().then(setFavorites).catch(() => {});
+          const localStudy = loadLocalStudyData();
+          void (localStudy.items.length > 0
+            ? syncGuestStudyItemsApi(localStudy.items)
+            : fetchStudyDataApi()
+          )
+            .then((synced) => {
+              setStudyItems(synced.items);
+              setStudyReviewDates((prev) =>
+                Array.from(new Set([...prev, ...synced.reviewDates])).sort()
+              );
+            })
+            .catch(() => {});
           showToast(`Chào mừng ${user.displayName}!`);
         }}
         onLogout={() => {

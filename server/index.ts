@@ -4,6 +4,7 @@ import { handleAuthRoutes } from './auth.js';
 import { handleMediaRoutes } from './media.js';
 import { handleSubtitleRoutes } from './subtitlesApi.js';
 import { handleFavoriteRoutes } from './favoritesApi.js';
+import { handleStudyRoutes } from './studyApi.js';
 import { getRequestUrl, sendJson } from './httpUtils.js';
 import { HttpError } from './security.js';
 
@@ -34,6 +35,7 @@ export async function handleApiRequest(
     if (await handleAuthRoutes(req, res, pathname)) return;
     if (await handleSubtitleRoutes(req, res, pathname)) return;
     if (await handleFavoriteRoutes(req, res, pathname)) return;
+    if (await handleStudyRoutes(req, res, pathname)) return;
     if (await handleMediaRoutes(req, res, pathname)) return;
 
     sendJson(res, 404, { error: 'API route not found.' });

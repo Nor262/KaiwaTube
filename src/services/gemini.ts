@@ -1,4 +1,4 @@
-import { JapaneseAnalysisResult, SubtitleCue } from '../types';
+import { JapaneseAnalysisResult, StudyItem, SubtitleCue } from '../types';
 import {
   BoundedMemoryCache,
   isSingleKanjiChar,
@@ -641,4 +641,197 @@ Example: {"groups": [[${cursor}, ${cursor + 1}], [${cursor + 2}, ${Math.min(curs
     ...c,
     vi: viList[idx] || undefined,
   }));
+}
+
+export interface AiClozePassageResult {
+  title: string;
+  passageWithBlanks: string;
+  translation: string;
+  blanks: Array<{
+    index: number;
+    answer: string;
+    hint: string;
+    explanation: string;
+  }>;
+}
+
+export async function generateClozePassageWithGemini(
+  apiKey: string,
+  items: StudyItem[],
+  sourceLang: LearnLang,
+  targetLang: UiLang,
+  model = DEFAULT_GEMINI_MODEL
+): Promise<AiClozePassageResult> {
+  const picked = items.slice(0, 6);
+  if (picked.length === 0) {
+    throw new Error('Cần ít nhất 1 thẻ học để AI tạo đoạn văn điền từ.');
+  }
+  const srcMeta = getLearnLangMeta(sourceLang);
+  const targetName = getUiLangEnglishName(targetLang);
+  const vocabList = picked
+    .map((it, i) => `${i + 1}. "${sanitizeAiText(it.front, 120)}" (${sanitizeAiText(it.meaning, 120)})`)
+    .join('\n');
+
+  const prompt = `Create a short, natural ${srcMeta.englishName} passage or mini-dialogue (4 to 6 sentences) incorporating as many of the target items below as naturally possible, with blanks marked as {{1}}, {{2}}, ... in order.
+Target items:
+${wrapUntrustedAiBlock('target_items', vocabList)}
+
+Write ALL hints, explanations, and the full passage translation in ${targetName}.
+Return ONLY valid JSON:
+{
+  "title": "short title",
+  "passageWithBlanks": "Passage in ${srcMeta.englishName} with {{1}}, {{2}}, ...",
+  "translation": "full natural translation in ${targetName}",
+  "blanks": [
+    { "index": 1, "answer": "exact word/phrase for {{1}}", "hint": "short hint in ${targetName}", "explanation": "why this fits in ${targetName}" }
+  ]
+}`;
+
+  const parsed = await callGeminiJson(apiKey, model, prompt, 2048);
+  return {
+    title: sanitizeAiText(parsed?.title || 'Đoạn văn luyện tập', 120),
+    passageWithBlanks: sanitizeAiText(parsed?.passageWithBlanks || '', 2000, { preserveNewlines: true }),
+    translation: sanitizeAiText(parsed?.translation || '', 2000, { preserveNewlines: true }),
+    blanks: Array.isArray(parsed?.blanks)
+      ? parsed.blanks.map((b: any, i: number) => ({
+          index: Number(b?.index) || i + 1,
+          answer: sanitizeAiText(b?.answer || '', 120),
+          hint: sanitizeAiText(b?.hint || '', 160),
+          explanation: sanitizeAiText(b?.explanation || '', 300),
+        }))
+      : [],
+  };
+}
+
+export interface AiTranslationEvalResult {
+  score: number;
+  verdict: string;
+  feedback: string;
+  corrections: string[];
+  alternatives: Array<{ style: string; text: string; note: string }>;
+}
+
+export async function evaluateTranslationWithGemini(
+  apiKey: string,
+  params: {
+    promptSentence: string;
+    userAnswer: string;
+    referenceAnswer: string;
+    direction: 'to_learn' | 'to_native';
+    sourceLang: LearnLang;
+    targetLang: UiLang;
+  },
+  model = DEFAULT_GEMINI_MODEL
+): Promise<AiTranslationEvalResult> {
+  const srcMeta = getLearnLangMeta(params.sourceLang);
+  const targetName = getUiLangEnglishName(params.targetLang);
+  const taskDesc =
+    params.direction === 'to_learn'
+      ? `The learner translated FROM ${targetName} INTO ${srcMeta.englishName}.`
+      : `The learner translated FROM ${srcMeta.englishName} INTO ${targetName}.`;
+
+  const payload = JSON.stringify({
+    prompt: sanitizeAiText(params.promptSentence, 400),
+    reference: sanitizeAiText(params.referenceAnswer, 400),
+    userAnswer: sanitizeAiText(params.userAnswer, 400),
+  });
+
+  const prompt = `Evaluate the language learner's translation concisely. ${taskDesc}
+Write ALL feedback, verdicts, corrections, and notes in ${targetName}.
+${wrapUntrustedAiBlock('translation_attempt', payload)}
+
+Return ONLY valid JSON:
+{
+  "score": 85,
+  "verdict": "short verdict (e.g. Rất tự nhiên / Đúng nghĩa nhưng hơi cứng)",
+  "feedback": "2-3 concise sentences explaining grammar/wording",
+  "corrections": ["specific fix 1 if any"],
+  "alternatives": [
+    { "style": "Casual / Suồng sã", "text": "natural sentence", "note": "when to use" },
+    { "style": "Polite / Lịch sự", "text": "polite sentence", "note": "when to use" }
+  ]
+}`;
+
+  const parsed = await callGeminiJson(apiKey, model, prompt, 1536);
+  return {
+    score: Math.max(0, Math.min(100, Math.round(Number(parsed?.score) || 0))),
+    verdict: sanitizeAiText(parsed?.verdict || '', 120),
+    feedback: sanitizeAiText(parsed?.feedback || '', 600),
+    corrections: Array.isArray(parsed?.corrections)
+      ? parsed.corrections.slice(0, 5).map((c: any) => sanitizeAiText(c, 220)).filter(Boolean)
+      : [],
+    alternatives: Array.isArray(parsed?.alternatives)
+      ? parsed.alternatives.slice(0, 3).map((a: any) => ({
+          style: sanitizeAiText(a?.style || '', 60),
+          text: sanitizeAiText(a?.text || '', 300),
+          note: sanitizeAiText(a?.note || '', 200),
+        }))
+      : [],
+  };
+}
+
+export interface SimilarStructureSuggestion {
+  pattern: string;
+  register: string;
+  formula: string;
+  meaning: string;
+  difference: string;
+  example: string;
+  exampleTranslation: string;
+}
+
+export async function suggestSimilarStructuresWithGemini(
+  apiKey: string,
+  params: {
+    pattern: string;
+    meaning: string;
+    contextSentence?: string;
+    sourceLang: LearnLang;
+    targetLang: UiLang;
+  },
+  model = DEFAULT_GEMINI_MODEL
+): Promise<{ basePattern: string; suggestions: SimilarStructureSuggestion[] }> {
+  const srcMeta = getLearnLangMeta(params.sourceLang);
+  const targetName = getUiLangEnglishName(params.targetLang);
+  const payload = JSON.stringify({
+    pattern: sanitizeAiText(params.pattern, 200),
+    meaning: sanitizeAiText(params.meaning, 250),
+    context: params.contextSentence ? sanitizeAiText(params.contextSentence, 300) : undefined,
+  });
+
+  const prompt = `Suggest 3 to 4 similar or equivalent ${srcMeta.englishName} grammar patterns / expressions for the structure below (covering casual, polite, or formal nuances).
+Write ALL meanings, differences, and translations in ${targetName}.
+${wrapUntrustedAiBlock('grammar_pattern', payload)}
+
+Return ONLY valid JSON:
+{
+  "basePattern": ${JSON.stringify(sanitizeAiText(params.pattern, 200))},
+  "suggestions": [
+    {
+      "pattern": "equivalent pattern",
+      "register": "Casual / Polite / Formal / Spoken",
+      "formula": "short structure formula",
+      "meaning": "meaning in ${targetName}",
+      "difference": "1-2 sentences explaining how it differs from the base pattern in ${targetName}",
+      "example": "natural example in ${srcMeta.englishName}",
+      "exampleTranslation": "translation in ${targetName}"
+    }
+  ]
+}`;
+
+  const parsed = await callGeminiJson(apiKey, model, prompt, 2048);
+  return {
+    basePattern: sanitizeAiText(parsed?.basePattern || params.pattern, 200),
+    suggestions: Array.isArray(parsed?.suggestions)
+      ? parsed.suggestions.slice(0, 4).map((s: any) => ({
+          pattern: sanitizeAiText(s?.pattern || '', 180),
+          register: sanitizeAiText(s?.register || '', 60),
+          formula: sanitizeAiText(s?.formula || '', 180),
+          meaning: sanitizeAiText(s?.meaning || '', 260),
+          difference: sanitizeAiText(s?.difference || '', 400),
+          example: sanitizeAiText(s?.example || '', 300),
+          exampleTranslation: sanitizeAiText(s?.exampleTranslation || '', 300),
+        }))
+      : [],
+  };
 }

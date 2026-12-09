@@ -1,7 +1,9 @@
 import React from 'react';
-import { BookOpen, Link as LinkIcon, Trash2 } from 'lucide-react';
+import { BookOpen, Bookmark, BookmarkCheck, Link as LinkIcon, Trash2 } from 'lucide-react';
 import { SubtitleCue } from '../types';
-import { InteractiveJapaneseText } from './InteractiveJapaneseText';
+import type { LearnLang, UiLang } from '../i18n/languages';
+import { buildStudyItemKey } from '../services/studyExerciseEngine';
+import { InteractiveJapaneseText, type SaveStudyDraft } from './InteractiveJapaneseText';
 
 interface TranscriptCueCardProps {
   cue: SubtitleCue;
@@ -11,6 +13,12 @@ interface TranscriptCueCardProps {
   canMergeBelow: boolean;
   apiKey: string;
   geminiModel: string;
+  sourceLang?: LearnLang;
+  targetLang?: UiLang;
+  videoId?: string;
+  videoTitle?: string;
+  savedItemKeys?: Set<string>;
+  onSaveStudyItem?: (draft: SaveStudyDraft) => void;
   onWordHoverChange: (hovered: boolean) => void;
   onJumpToCue: (cue: SubtitleCue) => void;
   onAnalyzeCue: (cue: SubtitleCue) => void;
@@ -28,6 +36,12 @@ export const TranscriptCueCard: React.FC<TranscriptCueCardProps> = React.memo(
     canMergeBelow,
     apiKey,
     geminiModel,
+    sourceLang = 'ja',
+    targetLang = 'vi',
+    videoId,
+    videoTitle,
+    savedItemKeys,
+    onSaveStudyItem,
     onWordHoverChange,
     onJumpToCue,
     onAnalyzeCue,
@@ -148,13 +162,22 @@ export const TranscriptCueCard: React.FC<TranscriptCueCardProps> = React.memo(
             ) : (
               <>
                 <div
-                  lang="ja"
+                  lang={sourceLang}
                   className="kt-jp text-[15px] font-medium text-[var(--text)]"
                 >
                   <InteractiveJapaneseText
                     text={cue.ja}
                     apiKey={apiKey}
                     geminiModel={geminiModel}
+                    sourceLang={sourceLang}
+                    targetLang={targetLang}
+                    contextSentence={cue.ja}
+                    contextTranslation={cue.vi}
+                    videoId={videoId}
+                    videoTitle={videoTitle}
+                    timestampSec={cue.start}
+                    savedItemKeys={savedItemKeys}
+                    onSaveStudyItem={onSaveStudyItem}
                     onHoverChange={onWordHoverChange}
                   />
                 </div>
@@ -169,18 +192,56 @@ export const TranscriptCueCard: React.FC<TranscriptCueCardProps> = React.memo(
           </div>
 
           {!editMode && (
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                onAnalyzeCue(cue);
-              }}
-              aria-label="Giải thích ngữ pháp và bộ thủ câu này"
-              title="Giải thích ngữ pháp & bộ thủ câu này"
-              className="kt-icon-btn kt-icon-btn--ghost w-8 h-8 shrink-0 text-[var(--muted)] hover:text-[var(--text)]"
-            >
-              <BookOpen className="w-4 h-4" strokeWidth={1.5} />
-            </button>
+            <div className="flex flex-col gap-1 shrink-0">
+              {onSaveStudyItem && (() => {
+                const isSaved = Boolean(
+                  savedItemKeys?.has(buildStudyItemKey('sentence', sourceLang, cue.ja))
+                );
+                return (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onSaveStudyItem({
+                        itemType: 'sentence',
+                        sourceLang,
+                        targetLang,
+                        front: cue.ja,
+                        meaning: cue.vi || cue.ja,
+                        contextSentence: cue.ja,
+                        contextTranslation: cue.vi,
+                        videoId,
+                        videoTitle,
+                        timestampSec: cue.start,
+                      });
+                    }}
+                    aria-label="Lưu câu vào Phòng Ôn tập"
+                    title={isSaved ? 'Đã lưu câu này' : 'Lưu câu để ôn lại'}
+                    className={`kt-icon-btn kt-icon-btn--ghost w-8 h-8 ${
+                      isSaved ? 'text-emerald-400' : 'text-[var(--muted)] hover:text-[var(--text)]'
+                    }`}
+                  >
+                    {isSaved ? (
+                      <BookmarkCheck className="w-4 h-4" strokeWidth={1.6} />
+                    ) : (
+                      <Bookmark className="w-4 h-4" strokeWidth={1.5} />
+                    )}
+                  </button>
+                );
+              })()}
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onAnalyzeCue(cue);
+                }}
+                aria-label="Giải thích ngữ pháp và bộ thủ câu này"
+                title="Giải thích ngữ pháp & bộ thủ câu này"
+                className="kt-icon-btn kt-icon-btn--ghost w-8 h-8 text-[var(--muted)] hover:text-[var(--text)]"
+              >
+                <BookOpen className="w-4 h-4" strokeWidth={1.5} />
+              </button>
+            </div>
           )}
         </div>
       </div>

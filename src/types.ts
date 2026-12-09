@@ -171,3 +171,48 @@ export interface JapaneseAnalysisResult {
   grammarPoints: GrammarPoint[];
   explanation?: string;
 }
+
+export type StudyItemType = 'vocab' | 'sentence' | 'grammar';
+export type ReviewRating = 1 | 2 | 3 | 4;
+
+export interface FsrsState {
+  due: string;
+  stability: number;
+  difficulty: number;
+  reps: number;
+  lapses: number;
+  state: number;
+  lastReview?: string;
+}
+
+export interface StudyItem {
+  id: string;
+  serverId?: number;
+  itemKey: string;
+  itemType: StudyItemType;
+  sourceLang: LearnLang;
+  targetLang: UiLang;
+  front: string;
+  reading?: string;
+  meaning: string;
+  pos?: string;
+  note?: string;
+  contextSentence?: string;
+  contextTranslation?: string;
+  audioUrl?: string;
+  videoId?: string;
+  videoTitle?: string;
+  timestampSec?: number;
+  fsrs: FsrsState;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface StudyStats {
+  totalItems: number;
+  dueToday: number;
+  masteredCount: number;
+  reviewedToday: number;
+  streakDays: number;
+  byLang: Record<LearnLang, { total: number; due: number; mastered: number }>;
+}

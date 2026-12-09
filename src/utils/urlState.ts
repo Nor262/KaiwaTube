@@ -5,7 +5,7 @@ import {
 } from '../services/youtube';
 
 export interface AppUrlState {
-  mode: 'home' | 'watch' | 'search' | 'favorites' | 'not_found';
+  mode: 'home' | 'watch' | 'search' | 'favorites' | 'study' | 'not_found';
   anime?: string;
   ep?: number;
   list?: string;
@@ -31,6 +31,9 @@ export function parseAppUrl(loc: Location = window.location): AppUrlState {
   }
   if (path === '/favorites' || view === 'favorites') {
     return { mode: 'favorites' };
+  }
+  if (path === '/study' || view === 'study') {
+    return { mode: 'study' };
   }
 
   const rawAnime = params.get('anime')?.trim();
@@ -70,6 +73,9 @@ export function buildUrlString(state: AppUrlState): string {
 
   if (state.mode === 'favorites') {
     return '/favorites';
+  }
+  if (state.mode === 'study') {
+    return '/study';
   }
 
   if (state.anime && isValidAkaiwaSlug(state.anime)) {

@@ -8,7 +8,14 @@ import { generateKanjiMnemonicWithGemini } from '../services/gemini';
 import { tokenizeForLang, type MultiLangToken } from '../services/multiLangTokenizer';
 import type { LearnLang, UiLang } from '../i18n/languages';
 import { useI18n } from '../i18n/I18nContext';
-import { Loader2, X, Pin, Lightbulb, Puzzle, Volume2, ChevronDown } from 'lucide-react';
+import { Loader2, X, Pin, Lightbulb, Puzzle, Volume2, ChevronDown, Bookmark, BookmarkCheck } from 'lucide-react';
+import type { StudyItem, StudyItemType } from '../types';
+import { buildStudyItemKey } from '../services/studyExerciseEngine';
+
+export type SaveStudyDraft = Omit<
+  StudyItem,
+  'id' | 'itemKey' | 'fsrs' | 'createdAt' | 'updatedAt'
+>;
 
 interface InteractiveJapaneseTextProps {
   text: string;
@@ -20,6 +27,13 @@ interface InteractiveJapaneseTextProps {
   sourceLang?: LearnLang;
   targetLang?: UiLang;
   showPronunciation?: boolean;
+  contextSentence?: string;
+  contextTranslation?: string;
+  videoId?: string;
+  videoTitle?: string;
+  timestampSec?: number;
+  savedItemKeys?: Set<string>;
+  onSaveStudyItem?: (draft: SaveStudyDraft) => void;
 }
 
 function playWordAudio(text: string, lang: LearnLang, audioUrl?: string) {
@@ -59,6 +73,13 @@ export const InteractiveJapaneseText: React.FC<InteractiveJapaneseTextProps> = R
     sourceLang = 'ja',
     targetLang: propTargetLang,
     showPronunciation = true,
+    contextSentence,
+    contextTranslation,
+    videoId,
+    videoTitle,
+    timestampSec,
+    savedItemKeys,
+    onSaveStudyItem,
   }) => {
     const { targetLang: ctxTargetLang, t } = useI18n();
     const targetLang = propTargetLang || ctxTargetLang;
@@ -373,6 +394,49 @@ export const InteractiveJapaneseText: React.FC<InteractiveJapaneseTextProps> = R
                       >
                         <Volume2 className="w-3.5 h-3.5 text-[var(--accent)]" strokeWidth={1.75} />
                       </button>
+                      {onSaveStudyItem && (() => {
+                        const wordStr = (hoverData.wordInfo?.word || activeToken || '').trim();
+                        const key = buildStudyItemKey('vocab' as StudyItemType, sourceLang, wordStr);
+                        const isSaved = Boolean(savedItemKeys?.has(key));
+                        const meaningStr =
+                          hoverData.wordInfo?.meanings?.[0]?.mean ||
+                          hoverData.kanjiList.map((k) => k.meaning).filter(Boolean).join('; ') ||
+                          wordStr;
+                        return (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onSaveStudyItem({
+                                itemType: 'vocab',
+                                sourceLang,
+                                targetLang,
+                                front: wordStr,
+                                reading: hoverData.wordInfo?.ipa || hoverData.wordInfo?.reading || undefined,
+                                pos: hoverData.wordInfo?.pos || hoverData.wordInfo?.meanings?.[0]?.kind || undefined,
+                                meaning: meaningStr,
+                                note: hoverData.wordInfo?.definition || undefined,
+                                contextSentence: contextSentence || text,
+                                contextTranslation,
+                                audioUrl: hoverData.wordInfo?.audioUrl,
+                                videoId,
+                                videoTitle,
+                                timestampSec,
+                              })
+                            }
+                            className={`kt-btn kt-btn--sm h-7 px-2 text-[11px] ${
+                              isSaved ? 'border-emerald-500 text-emerald-400' : ''
+                            }`}
+                            title={isSaved ? t('studySaved') : t('studySaveCard')}
+                          >
+                            {isSaved ? (
+                              <BookmarkCheck className="w-3.5 h-3.5" strokeWidth={1.75} />
+                            ) : (
+                              <Bookmark className="w-3.5 h-3.5" strokeWidth={1.75} />
+                            )}
+                            <span>{isSaved ? t('studySaved') : t('studySaveCard')}</span>
+                          </button>
+                        );
+                      })()}
                     </div>
                   </div>
 
