@@ -422,8 +422,6 @@ const KaiwaTubeWatchRuntime: React.FC = () => {
             if (video && !video.paused) {
               wasPlayingBeforeHoverRef.current = true;
               video.pause();
-            } else {
-              wasPlayingBeforeHoverRef.current = false;
             }
           }}
           onResumeVideoAfterLookup={() => {
@@ -475,8 +473,6 @@ const KaiwaTubeWatchRuntime: React.FC = () => {
             if (video && !video.paused) {
               wasPlayingBeforeHoverRef.current = true;
               video.pause();
-            } else {
-              wasPlayingBeforeHoverRef.current = false;
             }
           }}
           onResumeVideoAfterLookup={() => {

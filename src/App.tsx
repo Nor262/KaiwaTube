@@ -352,7 +352,10 @@ export function App() {
   const animFrameIdRef = useRef<number | null>(null);
   const transcriptListRef = useRef<HTMLDivElement>(null);
   const isWordHoveredRef = useRef(false);
+  const isStageHoveredRef = useRef(false);
   const wasPlayingBeforeHoverRef = useRef(false);
+  const isPlayingRef = useRef(false);
+  isPlayingRef.current = isPlaying;
   const isUserScrollingRef = useRef(false);
   const userScrollTimeoutRef = useRef<any>(null);
   const isSeekingUntilRef = useRef<number>(0);
@@ -749,14 +752,23 @@ export function App() {
             startTimeTrackingLoop();
           },
           onStateChange: (event: any) => {
-            if (subLoadingRef.current && event.data === window.YT.PlayerState.PLAYING) {
+            const playingNow = event.data === window.YT.PlayerState.PLAYING;
+            if (
+              (subLoadingRef.current || isWordHoveredRef.current || isStageHoveredRef.current) &&
+              playingNow
+            ) {
+              if (isWordHoveredRef.current || isStageHoveredRef.current) {
+                wasPlayingBeforeHoverRef.current = true;
+              }
               try {
                 event.target.pauseVideo?.();
               } catch {}
+              isPlayingRef.current = false;
               setIsPlaying(false);
               return;
             }
-            setIsPlaying(event.data === window.YT.PlayerState.PLAYING);
+            isPlayingRef.current = playingNow;
+            setIsPlaying(playingNow);
             startTimeTrackingLoop();
           },
         },
@@ -849,6 +861,7 @@ export function App() {
 
     isUserScrollingRef.current = false;
     isWordHoveredRef.current = false;
+    isStageHoveredRef.current = false;
     clearTimeout(userScrollTimeoutRef.current);
 
     const targetCue =
@@ -1292,6 +1305,7 @@ export function App() {
     if (videoId && watchRouteRef.current.mode === 'watch') {
       isUserScrollingRef.current = false;
       isWordHoveredRef.current = false;
+      isStageHoveredRef.current = false;
       clearTimeout(userScrollTimeoutRef.current);
       if (currentTimeRef.current > 0) {
         watchRouteRef.current = {
@@ -1623,37 +1637,51 @@ export function App() {
   const updateCueFieldRef = useRef(handleUpdateCueField);
   updateCueFieldRef.current = handleUpdateCueField;
 
-  const handleWordHoverChange = useCallback((hovered: boolean) => {
-    const prev = isWordHoveredRef.current;
-    isWordHoveredRef.current = hovered;
+  const syncHoverPause = useCallback(() => {
+    const shouldHoverPause = isWordHoveredRef.current || isStageHoveredRef.current;
     const player = playerRef.current;
     if (!player) return;
 
-    if (hovered && !prev) {
+    if (shouldHoverPause) {
       try {
         const state = typeof player.getPlayerState === 'function' ? player.getPlayerState() : -1;
-        if (state === 1) {
+        const currentlyPlaying = state === 1 || state === 3 || isPlayingRef.current;
+        if (currentlyPlaying) {
           wasPlayingBeforeHoverRef.current = true;
           if (typeof player.pauseVideo === 'function') {
             player.pauseVideo();
+            isPlayingRef.current = false;
             setIsPlaying(false);
           }
-        } else {
-          wasPlayingBeforeHoverRef.current = false;
         }
       } catch {}
-    } else if (!hovered && prev) {
-      if (wasPlayingBeforeHoverRef.current) {
-        wasPlayingBeforeHoverRef.current = false;
-        try {
-          if (typeof player.playVideo === 'function') {
-            player.playVideo();
-            setIsPlaying(true);
-          }
-        } catch {}
-      }
+    } else if (wasPlayingBeforeHoverRef.current) {
+      wasPlayingBeforeHoverRef.current = false;
+      try {
+        if (typeof player.playVideo === 'function') {
+          player.playVideo();
+          isPlayingRef.current = true;
+          setIsPlaying(true);
+        }
+      } catch {}
     }
   }, []);
+
+  const handleWordHoverChange = useCallback(
+    (hovered: boolean) => {
+      isWordHoveredRef.current = hovered;
+      syncHoverPause();
+    },
+    [syncHoverPause]
+  );
+
+  const handleStageHoverChange = useCallback(
+    (hovered: boolean) => {
+      isStageHoveredRef.current = hovered;
+      syncHoverPause();
+    },
+    [syncHoverPause]
+  );
   const handleTranscriptJump = useCallback((cue: SubtitleCue) => {
     jumpToCueRef.current(cue);
   }, []);
@@ -2347,6 +2375,12 @@ export function App() {
 
                 {/* Bilingual Subtitle Stage with Kanji Hover & Click */}
                 <div
+                  onMouseEnter={() => {
+                    if (activeCue) handleStageHoverChange(true);
+                  }}
+                  onMouseLeave={() => {
+                    handleStageHoverChange(false);
+                  }}
                   onClick={() => {
                     if (activeCue) jumpToCue(activeCue);
                   }}

@@ -102,18 +102,46 @@ export const InteractiveJapaneseText: React.FC<InteractiveJapaneseTextProps> = R
     const leaveTimerRef = useRef<any>(null);
     const isPinnedRef = useRef(false);
     isPinnedRef.current = isPinned;
+    const isSelfHoveredRef = useRef(false);
+    const onHoverChangeRef = useRef(onHoverChange);
+    onHoverChangeRef.current = onHoverChange;
 
-    const closePopup = useCallback(() => {
-      setIsPinned(false);
-      isPinnedRef.current = false;
-      setHoverData(null);
-      setLoadingToken(null);
-      setPopupPos(null);
-      setActiveToken(null);
-      setMnemonicLoadingChar(null);
-      setMnemonicError(null);
-      onHoverChange?.(false);
-    }, [onHoverChange]);
+    const notifyHover = useCallback((hovered: boolean) => {
+      if (hovered) {
+        isSelfHoveredRef.current = true;
+        onHoverChangeRef.current?.(true);
+      } else if (isSelfHoveredRef.current) {
+        isSelfHoveredRef.current = false;
+        onHoverChangeRef.current?.(false);
+      }
+    }, []);
+
+    const closePopup = useCallback(
+      (shouldNotifyHover: boolean = true) => {
+        setIsPinned(false);
+        isPinnedRef.current = false;
+        setHoverData(null);
+        setLoadingToken(null);
+        setPopupPos(null);
+        setActiveToken(null);
+        setMnemonicLoadingChar(null);
+        setMnemonicError(null);
+        if (shouldNotifyHover) {
+          notifyHover(false);
+        } else {
+          isSelfHoveredRef.current = false;
+        }
+      },
+      [notifyHover]
+    );
+
+    useEffect(() => {
+      return () => {
+        clearTimeout(hoverTimerRef.current);
+        clearTimeout(leaveTimerRef.current);
+        notifyHover(false);
+      };
+    }, [notifyHover]);
 
     useEffect(() => {
       const handleOutsideClick = (e: MouseEvent) => {
@@ -130,7 +158,7 @@ export const InteractiveJapaneseText: React.FC<InteractiveJapaneseTextProps> = R
       const handleOtherPopupOpen = (e: Event) => {
         const custom = e as CustomEvent<{ id?: string }>;
         if (custom.detail?.id && custom.detail.id !== instanceIdRef.current) {
-          closePopup();
+          closePopup(false);
         }
       };
       window.addEventListener('mousedown', handleOutsideClick);
@@ -191,7 +219,7 @@ export const InteractiveJapaneseText: React.FC<InteractiveJapaneseTextProps> = R
       setMnemonicError(null);
       setIsPinned(pin);
       isPinnedRef.current = pin;
-      onHoverChange?.(true);
+      notifyHover(true);
 
       const data = await lookupComprehensive(clean, sourceLang, targetLang);
       setLoadingToken(null);
@@ -244,7 +272,7 @@ export const InteractiveJapaneseText: React.FC<InteractiveJapaneseTextProps> = R
       clearTimeout(leaveTimerRef.current);
 
       const rect = e.currentTarget.getBoundingClientRect();
-      onHoverChange?.(true);
+      notifyHover(true);
 
       hoverTimerRef.current = setTimeout(() => {
         loadTokenData(token.text, rect, false);
@@ -263,7 +291,7 @@ export const InteractiveJapaneseText: React.FC<InteractiveJapaneseTextProps> = R
 
     const handlePopupMouseEnter = () => {
       clearTimeout(leaveTimerRef.current);
-      onHoverChange?.(true);
+      notifyHover(true);
     };
 
     const handlePopupMouseLeave = () => {
@@ -448,7 +476,7 @@ export const InteractiveJapaneseText: React.FC<InteractiveJapaneseTextProps> = R
                         </span>
                         <button
                           type="button"
-                          onClick={closePopup}
+                          onClick={() => closePopup(true)}
                           aria-label="Đóng bảng tra từ"
                           title="Đóng (Bỏ ghim)"
                           className="kt-icon-btn kt-icon-btn--ghost w-7 h-7"
