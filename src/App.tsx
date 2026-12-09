@@ -278,6 +278,9 @@ export function App() {
   const [geminiModel, setGeminiModel] = useState(
     () => resolveActiveGeminiModel(localStorage.getItem('nihongo_gemini_model')) || DEFAULT_GEMINI_MODEL
   );
+  const [aiContextTranslate, setAiContextTranslate] = useState(
+    () => localStorage.getItem('kaiwatube_ai_context_translate') === '1'
+  );
   const [selectedCue, setSelectedCue] = useState<SubtitleCue | null>(null);
   const [analysis, setAnalysis] = useState<JapaneseAnalysisResult | null>(null);
   const [analyzing, setAnalyzing] = useState(false);
@@ -1434,7 +1437,8 @@ export function App() {
           geminiModel,
           (_stage, detail) => setAiMergingStatus(detail),
           effectiveSourceLang,
-          targetLang
+          targetLang,
+          aiContextTranslate
         )
       );
 
@@ -2836,11 +2840,14 @@ export function App() {
         onClose={() => setShowSettings(false)}
         apiKey={apiKey}
         geminiModel={geminiModel}
-        onSave={(nextKey, nextModel) => {
+        aiContextTranslate={aiContextTranslate}
+        onSave={(nextKey, nextModel, nextContextTranslate) => {
           setApiKey(nextKey);
           setGeminiModel(nextModel);
+          setAiContextTranslate(nextContextTranslate);
           localStorage.setItem('nihongo_gemini_key', nextKey);
           localStorage.setItem('nihongo_gemini_model', nextModel);
+          localStorage.setItem('kaiwatube_ai_context_translate', nextContextTranslate ? '1' : '0');
         }}
       />
 

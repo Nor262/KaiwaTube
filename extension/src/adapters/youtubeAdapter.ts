@@ -2,6 +2,12 @@ import { SubtitleCue } from '../types';
 import { translateBatch } from '../services/kaiwatubeApi';
 import { normalizeSubtitleCueTimings } from '../services/subtitleTiming';
 import {
+  parseJson3TimedWords,
+  parseSrv3XmlTimedWords,
+  resegmentTimedWords,
+  type TimedWord,
+} from '../services/subtitleResegmenter';
+import {
   detectLanguageFromText,
   normalizeYouTubeLangCode,
   type LearnLang,
@@ -193,6 +199,35 @@ async function fetchTrackXml(track: CaptionTrack): Promise<Array<{ start: number
   }
 }
 
+async function fetchTrackTimedWords(
+  track: CaptionTrack,
+  hintLang: LearnLang
+): Promise<TimedWord[]> {
+  if (!track?.baseUrl || !isSafeYouTubeCaptionUrl(track.baseUrl)) return [];
+  // 1. Prefer fmt=json3 for word-level tOffsetMs timings
+  try {
+    const json3Url = new URL(track.baseUrl);
+    json3Url.searchParams.set('fmt', 'json3');
+    const jRes = await fetch(json3Url.toString(), { signal: AbortSignal.timeout(10_000) });
+    if (jRes.ok) {
+      const jData = await jRes.json();
+      const parsed = parseJson3TimedWords(jData, hintLang);
+      if (parsed.words.length > 0) return parsed.words;
+    }
+  } catch {
+    // Fall through to XML/srv3
+  }
+  // 2. Fallback: XML / srv3 (<s t="...">)
+  try {
+    const res = await fetch(track.baseUrl, { signal: AbortSignal.timeout(12_000) });
+    if (!res.ok) return [];
+    const xml = await res.text();
+    return parseSrv3XmlTimedWords(xml, hintLang).words;
+  } catch {
+    return [];
+  }
+}
+
 function alignViToJaCues(
   jaItems: Array<{ start: number; end: number; text: string }>,
   viItems: Array<{ start: number; end: number; text: string }>
@@ -260,20 +295,33 @@ export async function fetchYouTubeBilingualSubtitles(
     };
   }
 
-  const sourceItems = await fetchTrackXml(sourceTrack);
-  if (!sourceItems.length) {
+  const hintLang: LearnLang =
+    sourceLangPref !== 'auto'
+      ? sourceLangPref
+      : normalizeYouTubeLangCode(sourceTrack.languageCode) || 'ja';
+
+  const words = await fetchTrackTimedWords(sourceTrack, hintLang);
+  if (!words.length) {
     return {
       cues: [],
-      detectedLang: sourceLangPref === 'auto' ? 'ja' : sourceLangPref,
+      detectedLang: hintLang,
       targetLang,
     };
   }
 
-  const sampleText = sourceItems.slice(0, 20).map((it) => it.text).join(' ');
+  const sampleText = words.slice(0, 45).map((w) => w.text).join(' ');
   const detectedLang: LearnLang =
     sourceLangPref !== 'auto'
       ? sourceLangPref
       : normalizeYouTubeLangCode(sourceTrack.languageCode) || detectLanguageFromText(sampleText);
+
+  const resegmented = resegmentTimedWords(words, detectedLang);
+  const sourceItems = resegmented.map((c) => ({
+    start: c.start,
+    end: c.end,
+    text: c.text,
+    words: c.words,
+  }));
 
   let translatedTexts: string[] = [];
   if (detectedLang !== targetLang) {
@@ -305,6 +353,7 @@ export async function fetchYouTubeBilingualSubtitles(
     vi: translatedTexts[idx] || undefined,
     lang: detectedLang,
     targetLang,
+    words: it.words,
   }));
 
   return {

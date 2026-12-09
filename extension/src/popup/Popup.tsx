@@ -187,6 +187,18 @@ export const Popup: React.FC = () => {
           />
         </label>
 
+        <label className="flex items-center justify-between gap-2 pt-1 cursor-pointer">
+          <span className="text-[11px] font-medium text-neutral-300">
+            {dict.aiContextTranslateLabel}
+          </span>
+          <input
+            type="checkbox"
+            checked={Boolean(settings.aiContextTranslate)}
+            onChange={(e) => update({ aiContextTranslate: e.target.checked })}
+            className="w-4 h-4 accent-[#e50914] shrink-0 cursor-pointer"
+          />
+        </label>
+
         <label className="block space-y-1">
           <span className="flex items-center gap-1.5 text-[11px] font-semibold text-neutral-400">
             <Server className="w-3.5 h-3.5 text-neutral-400" />

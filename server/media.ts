@@ -32,10 +32,18 @@ import {
   detectLanguageFromText,
   isValidLearnLang,
   isValidUiLang,
+  normalizeYouTubeLangCode,
   toGoogleTranslateLang,
   type LearnLang,
   type UiLang,
 } from '../src/i18n/languages.js';
+import {
+  parseJson3TimedWords,
+  parseSrv3XmlTimedWords,
+  resegmentFlatCues,
+  resegmentTimedWords,
+  type TimedWord,
+} from './subtitleResegmenter.js';
 import { romanizeKorean } from '../src/services/koreanRomanizer.js';
 
 const kanjiCache = new BoundedTtlCache<string, any>(800, 60 * 60 * 1000);
@@ -626,6 +634,105 @@ export async function translateBatch(
   return results.flat();
 }
 
+interface InnerTubeCaptionTrack {
+  baseUrl?: string;
+  languageCode?: string;
+  kind?: string;
+}
+
+function isSafeYouTubeCaptionUrl(rawUrl: string): boolean {
+  try {
+    const u = new URL(rawUrl);
+    return u.protocol === 'https:' && u.hostname.endsWith('.youtube.com');
+  } catch {
+    return false;
+  }
+}
+
+function matchesCandidateLang(trackCode: string | undefined, target: string): boolean {
+  const lc = String(trackCode || '').trim().toLowerCase();
+  const tg = target.toLowerCase();
+  if (!lc || !tg) return false;
+  return lc === tg || lc.startsWith(`${tg}-`) || lc.startsWith(`${tg}_`);
+}
+
+async function fetchInnerTubeCaptionWords(
+  videoId: string,
+  candidateLangCodes: Array<string | undefined>
+): Promise<{ words: TimedWord[]; trackLangCode?: string } | null> {
+  try {
+    const playerRes = await fetchWithTimeout(
+      'https://www.youtube.com/youtubei/v1/player?prettyPrint=false',
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'User-Agent': 'com.google.android.youtube/20.10.38 (Linux; U; Android 14)',
+        },
+        body: JSON.stringify({
+          context: {
+            client: {
+              clientName: 'ANDROID',
+              clientVersion: '20.10.38',
+              hl: 'ja',
+            },
+          },
+          videoId,
+        }),
+      },
+      7500
+    );
+    if (!playerRes.ok) return null;
+    const playerData = (await playerRes.json()) as any;
+    const tracks: InnerTubeCaptionTrack[] =
+      playerData?.captions?.playerCaptionsTracklistRenderer?.captionTracks;
+    if (!Array.isArray(tracks) || tracks.length === 0) return null;
+
+    let selected: InnerTubeCaptionTrack | undefined;
+    for (const code of candidateLangCodes) {
+      if (!code) continue;
+      selected =
+        tracks.find((t) => matchesCandidateLang(t.languageCode, code) && t.kind !== 'asr') ||
+        tracks.find((t) => matchesCandidateLang(t.languageCode, code));
+      if (selected) break;
+    }
+    if (!selected) {
+      selected = tracks.find((t) => t.kind !== 'asr') || tracks[0];
+    }
+    if (!selected?.baseUrl || !isSafeYouTubeCaptionUrl(selected.baseUrl)) return null;
+
+    const hintLang: LearnLang = normalizeYouTubeLangCode(selected.languageCode) || 'ja';
+
+    // 1. Prefer fmt=json3 for word-level tOffsetMs timings
+    try {
+      const json3Url = new URL(selected.baseUrl);
+      json3Url.searchParams.set('fmt', 'json3');
+      const jRes = await fetchWithTimeout(json3Url.toString(), {}, 8000);
+      if (jRes.ok) {
+        const jData = await jRes.json();
+        const parsed = parseJson3TimedWords(jData, hintLang);
+        if (parsed.words.length > 0) {
+          return { words: parsed.words, trackLangCode: selected.languageCode };
+        }
+      }
+    } catch {
+      // Fall through to XML/srv3
+    }
+
+    // 2. Fallback: XML / srv3 (<s t="...">)
+    const xRes = await fetchWithTimeout(selected.baseUrl, {}, 8000);
+    if (!xRes.ok) return null;
+    const xml = await xRes.text();
+    const parsedXml = parseSrv3XmlTimedWords(xml, hintLang);
+    if (parsedXml.words.length > 0) {
+      return { words: parsedXml.words, trackLangCode: selected.languageCode };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 export async function fetchYouTubeSubtitlesWithReason(
   videoId: string,
   sl: string = 'auto',
@@ -673,6 +780,44 @@ export async function fetchYouTubeSubtitlesWithReason(
     candidateLangCodes.push(undefined);
   }
 
+  // 1. Try InnerTube word-level json3/srv3 + acoustic/linguistic resegmentation first
+  const innerTube = await fetchInnerTubeCaptionWords(videoId, candidateLangCodes);
+  if (innerTube && innerTube.words.length > 0) {
+    const sampleText = innerTube.words
+      .slice(0, 45)
+      .map((w) => w.text)
+      .join(' ');
+    const detectedLang: LearnLang =
+      requestedLearnLang ||
+      normalizeYouTubeLangCode(innerTube.trackLangCode) ||
+      detectLanguageFromText(sampleText);
+
+    const resegmented = resegmentTimedWords(innerTube.words, detectedLang);
+    if (resegmented.length > 0) {
+      const sourceTexts = resegmented.map((c) => sanitizeText(c.text, 500));
+      const translatedTexts =
+        detectedLang === safeTargetLang
+          ? sourceTexts.map(() => '')
+          : await translateBatch(sourceTexts, detectedLang, safeTargetLang);
+
+      const cues = resegmented.map((c, idx) => ({
+        id: `ytw-${Math.round(c.start * 1000)}-${idx}`,
+        start: c.start,
+        end: c.end,
+        ja: sourceTexts[idx],
+        vi: translatedTexts[idx] || undefined,
+        lang: detectedLang,
+        targetLang: safeTargetLang,
+        words: c.words,
+      }));
+      const normalizedCues = normalizeSubtitleCueTimings(cues);
+      const result = { cues: normalizedCues, detectedLang, targetLang: safeTargetLang };
+      subCache.set(cacheKey, result);
+      return { ...result, reason: null };
+    }
+  }
+
+  // 2. Fallback: youtube-transcript flat lines -> heuristic flat resegmentation
   let list: any[] = [];
   let failureReason: TranscriptMissingReason | null = null;
   for (const langCode of candidateLangCodes) {
@@ -715,28 +860,39 @@ export async function fetchYouTubeSubtitlesWithReason(
   const isMilliseconds = !hasNonInt && medianDur >= 100;
   const unitScale = isMilliseconds ? 1000 : 1;
 
-  const sourceTexts = validItems.map((item) => sanitizeText(String(item.text).replace(/\n/g, ' '), 500));
-  const sampleText = sourceTexts.slice(0, 25).join(' ');
+  const rawFlat = validItems.map((item) => {
+    const start = Math.max(0, Number(item.offset) / unitScale);
+    const rawEnd = Math.max(start, (Number(item.offset) + Number(item.duration)) / unitScale);
+    return {
+      start,
+      end: rawEnd,
+      text: sanitizeText(String(item.text).replace(/\n/g, ' '), 500),
+    };
+  });
+  const sampleText = rawFlat
+    .slice(0, 25)
+    .map((c) => c.text)
+    .join(' ');
   const detectedLang: LearnLang = requestedLearnLang || detectLanguageFromText(sampleText);
+
+  const resegmentedFlat = resegmentFlatCues(rawFlat, detectedLang);
+  const sourceTexts = resegmentedFlat.map((c) => sanitizeText(c.text, 500));
 
   const translatedTexts =
     detectedLang === safeTargetLang
       ? sourceTexts.map(() => '')
       : await translateBatch(sourceTexts, detectedLang, safeTargetLang);
 
-  const cues = validItems.map((item, idx) => {
-    const start = Math.max(0, Number(item.offset) / unitScale);
-    const rawEnd = Math.max(start, (Number(item.offset) + Number(item.duration)) / unitScale);
-    return {
-      id: `${item.offset}-${idx}`,
-      start,
-      end: rawEnd,
-      ja: sourceTexts[idx],
-      vi: translatedTexts[idx] || undefined,
-      lang: detectedLang,
-      targetLang: safeTargetLang,
-    };
-  });
+  const cues = resegmentedFlat.map((item, idx) => ({
+    id: `ytf-${Math.round(item.start * 1000)}-${idx}`,
+    start: item.start,
+    end: item.end,
+    ja: sourceTexts[idx],
+    vi: translatedTexts[idx] || undefined,
+    lang: detectedLang,
+    targetLang: safeTargetLang,
+    words: item.words,
+  }));
 
   const normalizedCues = normalizeSubtitleCueTimings(cues);
   const result = { cues: normalizedCues, detectedLang, targetLang: safeTargetLang };

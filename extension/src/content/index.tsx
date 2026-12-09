@@ -340,7 +340,8 @@ const KaiwaTubeWatchRuntime: React.FC = () => {
         settingsRef.current.geminiModel,
         setAiMergingStatus,
         effectiveSourceLangRef.current,
-        resolveTargetLang(settingsRef.current)
+        resolveTargetLang(settingsRef.current),
+        settingsRef.current.aiContextTranslate
       );
       const id = `ai_${Date.now()}`;
       const newSrc: SubtitleSourceOption = {

@@ -27,7 +27,8 @@ interface SettingsModalProps {
   onClose: () => void;
   apiKey: string;
   geminiModel: string;
-  onSave: (apiKey: string, model: string) => void;
+  aiContextTranslate: boolean;
+  onSave: (apiKey: string, model: string, aiContextTranslate: boolean) => void;
 }
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({
@@ -35,6 +36,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onClose,
   apiKey: initialApiKey,
   geminiModel: initialModel,
+  aiContextTranslate: initialContextTranslate,
   onSave,
 }) => {
   const { uiLang, setUiLang, targetLangSetting, setTargetLangSetting, t } = useI18n();
@@ -42,6 +44,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [apiKey, setApiKey] = useState(initialApiKey);
   const [showApiKey, setShowApiKey] = useState(false);
   const [geminiModel, setGeminiModel] = useState(initialModel);
+  const [aiContextTranslate, setAiContextTranslate] = useState(initialContextTranslate);
   const [isDetectingModels, setIsDetectingModels] = useState(false);
   const [detectedModels, setDetectedModels] = useState<DiscoveredModel[]>(() => {
     try {
@@ -419,6 +422,23 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     <span className="text-[12px] text-[var(--danger)]">{modelError}</span>
                   )}
                 </div>
+
+                <label className="flex items-start justify-between gap-3 pt-2 border-t border-[var(--border)] cursor-pointer">
+                  <div className="space-y-0.5">
+                    <div className="text-[13px] font-medium text-[var(--text)]">
+                      {t('aiContextTranslateLabel')}
+                    </div>
+                    <div className="text-[11.5px] text-[var(--muted)] leading-relaxed">
+                      {t('aiContextTranslateDesc')}
+                    </div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={aiContextTranslate}
+                    onChange={(e) => setAiContextTranslate(e.target.checked)}
+                    className="mt-1 w-4 h-4 accent-[var(--rec)] shrink-0 cursor-pointer"
+                  />
+                </label>
               </div>
             </div>
           )}
@@ -442,7 +462,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   setActiveTab('ai');
                   return;
                 }
-                onSave(apiKey.trim(), candidateModel);
+                onSave(apiKey.trim(), candidateModel, aiContextTranslate);
                 onClose();
               }}
               className="kt-btn kt-btn--primary"

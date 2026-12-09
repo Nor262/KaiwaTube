@@ -316,3 +316,325 @@ export function getLangMergeRulesHint(lang: LearnLang): string {
       return 'Merge Japanese fragments into complete sentences ending at natural sentence endings (です/ます/だ/ね/よ/。/？/！) or pauses.';
   }
 }
+
+// ============================================================================
+// Tier-2: Verbatim Split+Merge & Exact Character-Timeline Alignment
+// ============================================================================
+
+export interface CharTimeSlot {
+  rawChar: string;
+  normChar: string;
+  start: number;
+  end: number;
+  cueIndex: number;
+}
+
+export interface VerbatimAiSentenceInput {
+  text: string;
+  translation?: string;
+}
+
+export interface AlignedSentence {
+  start: number;
+  end: number;
+  text: string;
+  translation?: string;
+  startCueIndex: number;
+  endCueIndex: number;
+}
+
+const ALIGN_SKIP_RE = /[\s\u3000。！？、，；：.,?!…「」『』()（）\[\]【】"'`´’‘”“・～〜\-—–·♪♫♬]/;
+
+export function normalizeAlignChar(ch: string): string {
+  const nfkc = ch.normalize('NFKC').toLowerCase();
+  if (!nfkc || ALIGN_SKIP_RE.test(nfkc)) return '';
+  return nfkc;
+}
+
+function extractAlignableChars(text: string): Array<{ rawChar: string; normChar: string }> {
+  const out: Array<{ rawChar: string; normChar: string }> = [];
+  for (const ch of text) {
+    const norm = normalizeAlignChar(ch);
+    if (norm) {
+      out.push({ rawChar: ch, normChar: norm });
+    }
+  }
+  return out;
+}
+
+export function stripPauseMarkers(text: string): string {
+  return String(text || '')
+    .replace(/\[PAUSE\s+[\d.]+s\]/gi, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/**
+ * Builds a character-level timeline across cues[startIdx..endIdx], using word-level
+ * TimedWord spans when available for sub-cue accuracy.
+ */
+export function buildCharTimeline(
+  cues: SubtitleCue[],
+  startIdx: number,
+  endIdx: number
+): CharTimeSlot[] {
+  const slots: CharTimeSlot[] = [];
+  for (let i = startIdx; i <= endIdx; i++) {
+    const cue = cues[i];
+    if (!cue) continue;
+    const text = String(cue.ja || '').trim();
+    if (!text || isNonSpeechSubtitle(text)) continue;
+
+    if (Array.isArray(cue.words) && cue.words.length > 0) {
+      for (const w of cue.words) {
+        const wChars = extractAlignableChars(w.text);
+        if (wChars.length === 0) continue;
+        const wStart = Math.max(0, Number(w.start) || cue.start);
+        const wEnd = Math.max(wStart + 0.04, Number(w.end) || wStart + 0.2);
+        const step = (wEnd - wStart) / wChars.length;
+        for (let k = 0; k < wChars.length; k++) {
+          slots.push({
+            rawChar: wChars[k].rawChar,
+            normChar: wChars[k].normChar,
+            start: wStart + k * step,
+            end: wStart + (k + 1) * step,
+            cueIndex: i,
+          });
+        }
+      }
+      continue;
+    }
+
+    const chars = extractAlignableChars(text);
+    if (chars.length === 0) continue;
+    const cStart = Math.max(0, Number(cue.start) || 0);
+    const cEnd = Math.max(cStart + 0.1, Number(cue.end) || cStart + 1.5);
+    const step = (cEnd - cStart) / chars.length;
+    for (let k = 0; k < chars.length; k++) {
+      slots.push({
+        rawChar: chars[k].rawChar,
+        normChar: chars[k].normChar,
+        start: cStart + k * step,
+        end: cStart + (k + 1) * step,
+        cueIndex: i,
+      });
+    }
+  }
+  return slots;
+}
+
+/**
+ * Formats a window of cues into a continuous transcript with `[PAUSE X.Xs]` markers
+ * wherever acoustic gaps >= 0.45s occur (between words or between cues).
+ */
+export function buildPauseAnnotatedTranscript(
+  cues: SubtitleCue[],
+  startIdx: number,
+  endIdx: number,
+  lang: LearnLang,
+  sanitize: (s: string, max: number) => string
+): string {
+  const tokens: string[] = [];
+  let prevEnd: number | null = null;
+
+  for (let i = startIdx; i <= endIdx; i++) {
+    const cue = cues[i];
+    if (!cue) continue;
+    if (Array.isArray(cue.words) && cue.words.length > 0) {
+      for (const w of cue.words) {
+        const cleanW = sanitize(String(w.text || '').replace(/\s+/g, ' '), 150).trim();
+        if (!cleanW) continue;
+        if (prevEnd !== null) {
+          const gap = w.start - prevEnd;
+          if (gap >= 0.45) {
+            tokens.push(`[PAUSE ${gap.toFixed(1)}s]`);
+          }
+        }
+        tokens.push(cleanW);
+        prevEnd = Math.max(prevEnd ?? 0, w.end);
+      }
+    } else {
+      const cleanC = sanitize(String(cue.ja || '').replace(/\s+/g, ' '), 300).trim();
+      if (!cleanC) continue;
+      if (prevEnd !== null) {
+        const gap = cue.start - prevEnd;
+        if (gap >= 0.45) {
+          tokens.push(`[PAUSE ${gap.toFixed(1)}s]`);
+        }
+      }
+      tokens.push(cleanC);
+      prevEnd = Math.max(prevEnd ?? 0, cue.end);
+    }
+  }
+
+  // Join tokens cleanly respecting language spacing while keeping [PAUSE ...] spaced
+  if (lang === 'en' || lang === 'ko') {
+    return tokens.join(' ').replace(/\s+/g, ' ').trim();
+  }
+  let out = '';
+  for (const tok of tokens) {
+    if (tok.startsWith('[PAUSE ')) {
+      out += ` ${tok} `;
+    } else if (!out || out.endsWith(' ')) {
+      out += tok;
+    } else {
+      const prevLast = out[out.length - 1];
+      const nextFirst = tok[0];
+      const needsSpace = /[A-Za-z0-9]$/.test(prevLast) && /^[A-Za-z0-9]/.test(nextFirst);
+      out += (needsSpace ? ' ' : '') + tok;
+    }
+  }
+  return out.replace(/\s+/g, ' ').trim();
+}
+
+/**
+ * Deterministically aligns AI-resegmented verbatim sentences back onto exact character
+ * timestamps from `cues[windowStart..windowEnd]`. Rejects hallucinated/truncated outputs
+ * (`ok: false` if character coverage < 85%).
+ */
+export function alignVerbatimSentences(
+  aiItems: VerbatimAiSentenceInput[],
+  cues: SubtitleCue[],
+  windowStart: number,
+  windowEnd: number,
+  lang: LearnLang
+): { ok: boolean; coverage: number; aligned: AlignedSentence[] } {
+  const timeline = buildCharTimeline(cues, windowStart, windowEnd);
+  const cleanedInputs = aiItems
+    .map((item) => ({
+      text: joinSubtitleFragments([stripPauseMarkers(item.text)], lang),
+      translation: item.translation ? stripPauseMarkers(item.translation) : undefined,
+    }))
+    .filter((item) => item.text.length > 0 && !isNonSpeechSubtitle(item.text));
+
+  if (timeline.length === 0 || cleanedInputs.length === 0) {
+    return { ok: false, coverage: 0, aligned: [] };
+  }
+
+  let cursor = 0;
+  let matchedCount = 0;
+  const aligned: AlignedSentence[] = [];
+  const LOOKAHEAD = 14;
+
+  for (const item of cleanedInputs) {
+    const sChars = extractAlignableChars(item.text);
+    if (sChars.length === 0) continue;
+
+    let firstSlotIdx = -1;
+    let lastSlotIdx = -1;
+
+    for (let si = 0; si < sChars.length; si++) {
+      const target = sChars[si].normChar;
+      const nextTarget = si + 1 < sChars.length ? sChars[si + 1].normChar : null;
+
+      let matchedIdx = -1;
+      const maxSearch = Math.min(timeline.length - 1, cursor + LOOKAHEAD);
+
+      if (cursor < timeline.length && timeline[cursor].normChar === target) {
+        matchedIdx = cursor;
+      } else {
+        // Prefer 2-char anchor when skipping minor drift
+        if (nextTarget) {
+          for (let j = cursor + 1; j <= maxSearch - 1; j++) {
+            if (timeline[j].normChar === target && timeline[j + 1].normChar === nextTarget) {
+              matchedIdx = j;
+              break;
+            }
+          }
+        }
+        if (matchedIdx === -1) {
+          for (let j = cursor + 1; j <= maxSearch; j++) {
+            if (timeline[j].normChar === target) {
+              matchedIdx = j;
+              break;
+            }
+          }
+        }
+      }
+
+      if (matchedIdx !== -1) {
+        if (firstSlotIdx === -1) firstSlotIdx = matchedIdx;
+        lastSlotIdx = matchedIdx;
+        cursor = matchedIdx + 1;
+        matchedCount += 1;
+      }
+    }
+
+    if (firstSlotIdx !== -1 && lastSlotIdx !== -1) {
+      const startSlot = timeline[firstSlotIdx];
+      const endSlot = timeline[lastSlotIdx];
+      aligned.push({
+        start: startSlot.start,
+        end: Math.max(startSlot.start + 0.2, endSlot.end),
+        text: item.text,
+        translation: item.translation,
+        startCueIndex: startSlot.cueIndex,
+        endCueIndex: endSlot.cueIndex,
+      });
+    }
+  }
+
+  const coverage = matchedCount / timeline.length;
+  if (aligned.length === 0 || coverage < 0.85) {
+    return { ok: false, coverage, aligned: [] };
+  }
+
+  // Enforce strict monotonic timestamps without overlap
+  for (let i = 0; i < aligned.length; i++) {
+    const cur = aligned[i];
+    if (i > 0 && cur.start < aligned[i - 1].start) {
+      cur.start = aligned[i - 1].end;
+    }
+    if (i > 0 && aligned[i - 1].end > cur.start) {
+      aligned[i - 1].end = Math.max(aligned[i - 1].start + 0.15, cur.start);
+    }
+    if (cur.end < cur.start + 0.15) {
+      cur.end = cur.start + 0.15;
+    }
+  }
+
+  return { ok: true, coverage, aligned };
+}
+
+/**
+ * Deterministic fallback when AI output fails validation or rate-limits:
+ * splits/merges cues at acoustic pauses and natural sentence endings.
+ */
+export function heuristicResegmentCues(
+  cues: SubtitleCue[],
+  windowStart: number,
+  windowEnd: number,
+  lang: LearnLang
+): AlignedSentence[] {
+  const groups = heuristicGroupWindow(cues, windowStart, windowEnd, lang);
+  return groups.map(([a, b]) => {
+    const slice = cues.slice(a, b + 1);
+    const start = slice[0]?.start ?? 0;
+    const end = Math.max(start + 0.2, slice[slice.length - 1]?.end ?? start + 1);
+    const text = joinSubtitleFragments(
+      slice.map((c) => c.ja),
+      lang
+    );
+    return {
+      start,
+      end,
+      text,
+      startCueIndex: a,
+      endCueIndex: b,
+    };
+  });
+}
+
+export function getLangVerbatimResegmentRules(lang: LearnLang): string {
+  switch (lang) {
+    case 'en':
+      return 'Split fused clauses or rapid speaker turns into separate standalone English sentences, and add natural punctuation (., ?, !, ,).';
+    case 'ko':
+      return 'Split glued Korean utterances into standalone sentences at verb endings (요/다/까/죠/습니다) and [PAUSE] markers, adding natural punctuation (. ? ! ,).';
+    case 'zh':
+      return 'Split glued Chinese utterances into standalone sentences at clause boundaries (了/吗/呢/吧) and [PAUSE] markers, adding natural punctuation (。？！、).';
+    case 'ja':
+    default:
+      return 'Split glued Japanese speaker turns (e.g. "だめよ 分かってる" or "行ってきます お行儀よくね") into separate standalone sentences, join broken words across boundaries, and add natural Japanese punctuation (。！？、).';
+  }
+}

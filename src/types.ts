@@ -2,6 +2,12 @@ import type { LearnLang, UiLang } from './i18n/languages';
 
 export type { LearnLang, UiLang };
 
+export interface TimedWord {
+  text: string;
+  start: number;
+  end: number;
+}
+
 export interface SubtitleCue {
   id: string;
   start: number;
@@ -10,6 +16,7 @@ export interface SubtitleCue {
   vi?: string;
   lang?: LearnLang;
   targetLang?: UiLang;
+  words?: TimedWord[];
 }
 
 export interface PlaylistItem {

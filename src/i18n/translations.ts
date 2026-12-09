@@ -25,6 +25,8 @@ export interface TranslationDict {
   tabEpisodes: string;
   btnAiExplain: string;
   btnAiMerge: string;
+  aiContextTranslateLabel: string;
+  aiContextTranslateDesc: string;
   btnEditQuickMerge: string;
   btnSaveFavorite: string;
   btnSavedFavorite: string;
@@ -104,7 +106,9 @@ export const TRANSLATIONS: Record<UiLang, TranslationDict> = {
     tabAnalysis: 'Phân tích',
     tabEpisodes: 'Tập',
     btnAiExplain: 'AI Giải thích câu này',
-    btnAiMerge: 'AI Gộp câu',
+    btnAiMerge: 'AI Tách & Gộp câu',
+    aiContextTranslateLabel: 'Dịch ngữ cảnh bằng AI khi tách câu',
+    aiContextTranslateDesc: 'Tắt: dùng Google Translate (nhanh, tiết kiệm quota). Bật: Gemini dịch tự nhiên theo ngữ cảnh hội thoại.',
     btnEditQuickMerge: 'Sửa / Gộp nhanh',
     btnSaveFavorite: 'Lưu Yêu thích',
     btnSavedFavorite: 'Đã lưu',
@@ -182,7 +186,9 @@ export const TRANSLATIONS: Record<UiLang, TranslationDict> = {
     tabAnalysis: 'Analysis',
     tabEpisodes: 'Episodes',
     btnAiExplain: 'AI Explain Sentence',
-    btnAiMerge: 'AI Merge Lines',
+    btnAiMerge: 'AI Split & Merge',
+    aiContextTranslateLabel: 'Contextual AI Translation on Split',
+    aiContextTranslateDesc: 'Off: fast Google Translate (saves quota). On: Gemini translates naturally using dialogue context.',
     btnEditQuickMerge: 'Edit / Quick Merge',
     btnSaveFavorite: 'Save Favorite',
     btnSavedFavorite: 'Saved',
@@ -260,7 +266,9 @@ export const TRANSLATIONS: Record<UiLang, TranslationDict> = {
     tabAnalysis: 'AI解説',
     tabEpisodes: 'エピソード',
     btnAiExplain: 'AIでこの文を解説',
-    btnAiMerge: 'AIで文を結合',
+    btnAiMerge: 'AI 文分割・結合',
+    aiContextTranslateLabel: 'AI 文脈翻訳（分割・結合時）',
+    aiContextTranslateDesc: 'オフ: 高速な Google 翻訳。オン: 会話の文脈に合わせて Gemini が自然な訳文を生成します。',
     btnEditQuickMerge: '編集・結合',
     btnSaveFavorite: 'お気に入り保存',
     btnSavedFavorite: '保存済み',
@@ -338,7 +346,9 @@ export const TRANSLATIONS: Record<UiLang, TranslationDict> = {
     tabAnalysis: 'AI 분석',
     tabEpisodes: '에피소드',
     btnAiExplain: 'AI 문장 해설',
-    btnAiMerge: 'AI 문장 병합',
+    btnAiMerge: 'AI 문장 분리·병합',
+    aiContextTranslateLabel: '문장 분리 시 AI 문맥 번역',
+    aiContextTranslateDesc: '끔: 빠른 Google 번역(할당량 절약). 켬: Gemini가 대화 맥락에 맞춰 자연스럽게 번역합니다.',
     btnEditQuickMerge: '편집 / 빠른 병합',
     btnSaveFavorite: '즐겨찾기 저장',
     btnSavedFavorite: '저장됨',
@@ -416,7 +426,9 @@ export const TRANSLATIONS: Record<UiLang, TranslationDict> = {
     tabAnalysis: 'AI 解析',
     tabEpisodes: '剧集',
     btnAiExplain: 'AI 解析此句',
-    btnAiMerge: 'AI 合并台词',
+    btnAiMerge: 'AI 分句整合',
+    aiContextTranslateLabel: '分句时启用 AI 语境翻译',
+    aiContextTranslateDesc: '关闭：使用 Google 翻译（快速省配额）。开启：Gemini 结合对话语境生成自然译文。',
     btnEditQuickMerge: '编辑 / 快速合并',
     btnSaveFavorite: '加入收藏',
     btnSavedFavorite: '已收藏',

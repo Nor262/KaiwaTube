@@ -1,0 +1,425 @@
+/**
+ * Tier-1 YouTube Subtitle Parser & Acoustic/Linguistic Resegmenter (Zero-AI).
+ * Extracts word-level timestamps from YouTube `json3` / `srv3` payloads and
+ * resegments rolling ASR chunks into clean, natural utterances.
+ */
+
+export type ResegmentLang = 'ja' | 'en' | 'ko' | 'zh';
+
+export interface TimedWord {
+  text: string;
+  start: number;
+  end: number;
+}
+
+export interface ResegmentedCue {
+  start: number;
+  end: number;
+  text: string;
+  words: TimedWord[];
+}
+
+const NON_SPEECH_RE =
+  /^[\s♪♫♬]*(?:\[[^\]]{1,40}\]|\([^)]{1,40}\)|【[^】]{1,40}】|[♪♫♬]+)+[\s♪♫♬]*$/;
+
+export function isNonSpeechText(text: string): boolean {
+  const clean = (text || '').trim();
+  if (!clean) return true;
+  return NON_SPEECH_RE.test(clean);
+}
+
+function decodeHtmlEntities(input: string): string {
+  return String(input || '')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&#(\d+);/g, (_m, dec) => {
+      const code = Number(dec);
+      return Number.isFinite(code) && code > 0 ? String.fromCodePoint(code) : '';
+    });
+}
+
+export function joinWordFragments(fragments: string[], lang: ResegmentLang): string {
+  const parts = fragments
+    .map((f) => String(f || '').replace(/\s+/g, ' ').trim())
+    .filter(Boolean);
+  if (parts.length === 0) return '';
+  if (parts.length === 1) return parts[0];
+
+  if (lang === 'en' || lang === 'ko') {
+    let out = parts[0];
+    for (let i = 1; i < parts.length; i++) {
+      const next = parts[i];
+      if (lang === 'en' && /[A-Za-z]-$/.test(out) && /^[a-z]/.test(next)) {
+        out = out.slice(0, -1) + next;
+        continue;
+      }
+      if (/^[,.;:!?)\]】」』、。]/.test(next)) {
+        out += next;
+      } else {
+        out += ` ${next}`;
+      }
+    }
+    return out.replace(/\s+/g, ' ').trim();
+  }
+
+  let out = parts[0];
+  for (let i = 1; i < parts.length; i++) {
+    const next = parts[i];
+    const prevLast = out[out.length - 1];
+    const nextFirst = next[0];
+    const needsSpace = /[A-Za-z0-9]$/.test(prevLast) && /^[A-Za-z0-9]/.test(nextFirst);
+    out += (needsSpace ? ' ' : '') + next;
+  }
+  return out
+    .replace(/\s+([。！？、，；：」』）】])/g, '$1')
+    .replace(/([「『（【])\s+/g, '$1')
+    .trim();
+}
+
+function estimateWordDurationSec(text: string, lang: ResegmentLang): number {
+  const len = text.replace(/\s+/g, '').length;
+  if (len === 0) return 0.15;
+  const secPerChar = lang === 'ja' || lang === 'zh' ? 0.15 : 0.065;
+  return Math.max(0.16, Math.min(1.35, len * secPerChar));
+}
+
+function splitTextIntoProportionallyTimedWords(
+  text: string,
+  start: number,
+  end: number
+): TimedWord[] {
+  const clean = text.replace(/\s+/g, ' ').trim();
+  if (!clean) return [];
+  const safeEnd = Math.max(start + 0.1, end);
+  if (isNonSpeechText(clean)) {
+    return [{ text: clean, start, end: safeEnd }];
+  }
+  const rawParts = clean.split(/\s+/).filter(Boolean);
+  if (rawParts.length <= 1) {
+    return [{ text: clean, start, end: safeEnd }];
+  }
+  const totalChars = rawParts.reduce((sum, p) => sum + Math.max(1, p.length), 0);
+  const totalDur = safeEnd - start;
+  const out: TimedWord[] = [];
+  let cursor = start;
+  for (let i = 0; i < rawParts.length; i++) {
+    const part = rawParts[i];
+    const share = Math.max(1, part.length) / totalChars;
+    const wEnd = i === rawParts.length - 1 ? safeEnd : cursor + totalDur * share;
+    out.push({ text: part, start: cursor, end: Math.max(cursor + 0.04, wEnd) });
+    cursor = wEnd;
+  }
+  return out;
+}
+
+/**
+ * Parses YouTube `fmt=json3` caption payload preserving exact word-level `tOffsetMs` timings.
+ */
+export function parseJson3TimedWords(
+  payload: any,
+  lang: ResegmentLang = 'ja'
+): { words: TimedWord[]; hasWordTimings: boolean } {
+  const events = Array.isArray(payload?.events) ? payload.events : [];
+  const rawWords: TimedWord[] = [];
+  let hasWordTimings = false;
+
+  for (const ev of events) {
+    if (!ev || typeof ev !== 'object' || !Array.isArray(ev.segs)) continue;
+    const baseMs = Number(ev.tStartMs);
+    if (!Number.isFinite(baseMs)) continue;
+    const durMs = Math.max(200, Number(ev.dDurationMs) || 2000);
+    const evEndSec = (baseMs + durMs) / 1000;
+
+    const nonEmptySegs = ev.segs
+      .map((seg: any) => ({
+        text: decodeHtmlEntities(String(seg?.utf8 || '')).replace(/\n/g, ' ').trim(),
+        offsetMs: Number.isFinite(Number(seg?.tOffsetMs)) ? Number(seg.tOffsetMs) : null,
+      }))
+      .filter((s: { text: string }) => s.text.length > 0);
+
+    if (nonEmptySegs.length === 0) continue;
+
+    const eventHasOffsets = nonEmptySegs.some(
+      (s: { offsetMs: number | null }) => s.offsetMs !== null && s.offsetMs > 0
+    );
+    if (eventHasOffsets) {
+      hasWordTimings = true;
+      for (let i = 0; i < nonEmptySegs.length; i++) {
+        const cur = nonEmptySegs[i];
+        const next = nonEmptySegs[i + 1];
+        const wStart = Math.max(0, (baseMs + (cur.offsetMs ?? 0)) / 1000);
+        const estEnd = wStart + estimateWordDurationSec(cur.text, lang);
+        const nextStart =
+          next && next.offsetMs !== null
+            ? Math.max(wStart + 0.05, (baseMs + next.offsetMs) / 1000)
+            : evEndSec;
+        const wEnd = Math.max(wStart + 0.05, Math.min(nextStart, Math.min(evEndSec, estEnd)));
+        rawWords.push({ text: cur.text, start: wStart, end: wEnd });
+      }
+    } else {
+      const joined = joinWordFragments(
+        nonEmptySegs.map((s: { text: string }) => s.text),
+        lang
+      );
+      const startSec = Math.max(0, baseMs / 1000);
+      rawWords.push(...splitTextIntoProportionallyTimedWords(joined, startSec, evEndSec));
+    }
+  }
+
+  return { words: normalizeTimedWords(rawWords, lang), hasWordTimings };
+}
+
+/**
+ * Parses YouTube `srv3` / standard XML captions preserving `<s t="...">` word offsets.
+ */
+export function parseSrv3XmlTimedWords(
+  xmlText: string,
+  lang: ResegmentLang = 'ja'
+): { words: TimedWord[]; hasWordTimings: boolean } {
+  const rawWords: TimedWord[] = [];
+  let hasWordTimings = false;
+  if (!xmlText) return { words: [], hasWordTimings: false };
+
+  const pMatches = [...xmlText.matchAll(/<p\b([^>]*)>([\s\S]*?)<\/p>/gi)];
+  if (pMatches.length > 0) {
+    for (const match of pMatches) {
+      const attrs = match[1] || '';
+      const inner = match[2] || '';
+      const tMatch = attrs.match(/\bt="(\d+(?:\.\d+)?)"/);
+      if (!tMatch) continue;
+      const dMatch = attrs.match(/\bd="(\d+(?:\.\d+)?)"/);
+      const baseMs = Number(tMatch[1]);
+      const durMs = dMatch ? Math.max(200, Number(dMatch[1])) : 2500;
+      const evEndSec = (baseMs + durMs) / 1000;
+
+      const sMatches = [...inner.matchAll(/<s\b([^>]*)>([\s\S]*?)<\/s>/gi)];
+      if (sMatches.length > 0) {
+        const segs = sMatches
+          .map((sm) => {
+            const sAttrs = sm[1] || '';
+            const stMatch = sAttrs.match(/\bt="(\d+(?:\.\d+)?)"/);
+            return {
+              text: decodeHtmlEntities((sm[2] || '').replace(/<[^>]+>/g, ' '))
+                .replace(/\s+/g, ' ')
+                .trim(),
+              offsetMs: stMatch ? Number(stMatch[1]) : null,
+            };
+          })
+          .filter((s) => s.text.length > 0);
+
+        if (segs.some((s) => s.offsetMs !== null && s.offsetMs > 0)) {
+          hasWordTimings = true;
+          for (let i = 0; i < segs.length; i++) {
+            const cur = segs[i];
+            const next = segs[i + 1];
+            const wStart = Math.max(0, (baseMs + (cur.offsetMs ?? 0)) / 1000);
+            const estEnd = wStart + estimateWordDurationSec(cur.text, lang);
+            const nextStart =
+              next && next.offsetMs !== null
+                ? Math.max(wStart + 0.05, (baseMs + next.offsetMs) / 1000)
+                : evEndSec;
+            const wEnd = Math.max(wStart + 0.05, Math.min(nextStart, Math.min(evEndSec, estEnd)));
+            rawWords.push({ text: cur.text, start: wStart, end: wEnd });
+          }
+          continue;
+        }
+      }
+
+      const plain = decodeHtmlEntities(inner.replace(/<[^>]+>/g, ' '))
+        .replace(/\s+/g, ' ')
+        .trim();
+      if (plain) {
+        rawWords.push(
+          ...splitTextIntoProportionallyTimedWords(plain, Math.max(0, baseMs / 1000), evEndSec)
+        );
+      }
+    }
+    return { words: normalizeTimedWords(rawWords, lang), hasWordTimings };
+  }
+
+  const textMatches = [...xmlText.matchAll(/<text\b([^>]*)>([\s\S]*?)<\/text>/gi)];
+  for (const match of textMatches) {
+    const attrs = match[1] || '';
+    const sMatch = attrs.match(/\bstart="([^"]+)"/);
+    if (!sMatch) continue;
+    const dMatch = attrs.match(/\bdur="([^"]+)"/);
+    const start = Number(sMatch[1]);
+    const dur = dMatch ? Number(dMatch[1]) : 2.5;
+    if (!Number.isFinite(start)) continue;
+    const plain = decodeHtmlEntities((match[2] || '').replace(/<[^>]+>/g, ' '))
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (plain) {
+      rawWords.push(
+        ...splitTextIntoProportionallyTimedWords(
+          plain,
+          Math.max(0, start),
+          Math.max(start + 0.1, start + (Number.isFinite(dur) ? dur : 2.5))
+        )
+      );
+    }
+  }
+  return { words: normalizeTimedWords(rawWords, lang), hasWordTimings };
+}
+
+function normalizeTimedWords(words: TimedWord[], lang: ResegmentLang): TimedWord[] {
+  const sorted = words
+    .filter((w) => w.text.trim().length > 0 && Number.isFinite(w.start))
+    .sort((a, b) => a.start - b.start);
+
+  const out: TimedWord[] = [];
+  for (let i = 0; i < sorted.length; i++) {
+    const cur = { ...sorted[i] };
+    const next = sorted[i + 1];
+    const maxEstEnd = cur.start + estimateWordDurationSec(cur.text, lang) * 1.4;
+    if (cur.end > maxEstEnd) {
+      cur.end = maxEstEnd;
+    }
+    if (next && cur.end > next.start) {
+      cur.end = Math.max(cur.start + 0.04, next.start);
+    }
+    if (cur.end < cur.start + 0.04) {
+      cur.end = cur.start + 0.04;
+    }
+    out.push(cur);
+  }
+  return out;
+}
+
+const JA_SENTENCE_END_RE =
+  /(?:[。！？…?!]|です|ます|ました|ません|でした|だよ|だね|ですよ|ますね|かな|よね|だめよ|分かってる|わかってる|てるよ|ている|くるよ|いくよ|行くんだ|んだ|んだよ|のよ|なの|ないよ|いいよ|てきます|きます|ください|しょう|ろう|だろ|だろう|かよ|もん|じゃん|ぞ|ぜ|わよ|よ|ね)["'”’」』）】]*$/;
+
+const JA_TURN_STARTER_RE =
+  /^(?:じゃ|じゃあ|でも|だけど|えっ|えー|あっ|あー|うん|はい|いや|いいえ|ちょっと|ねえ|おい|あの|その|まあ|ほら|さて|ほぉ|ほお|いやあ|いやー|それじゃ|おっ|おお|うわ|わあ)/;
+
+const KO_SENTENCE_END_RE =
+  /(?:[.!?…]|요|다|까|죠|네|군|구나|세요|습니다|ㅂ니다|거든|잖아)["'”’)]*$/;
+
+const ZH_SENTENCE_END_RE = /(?:[。！？…?!]|吗|呢|吧|啊|呀|哦|嘛|啦|了)["'”’」』）】]*$/;
+
+function endsWithPunctuation(text: string): boolean {
+  return /[。！？.!?…]["'”’」』）】]*$/.test((text || '').trim());
+}
+
+function endsWithNaturalEnding(text: string, lang: ResegmentLang): boolean {
+  const t = (text || '').trim();
+  if (!t) return false;
+  if (endsWithPunctuation(t)) return true;
+  if (lang === 'ja') return JA_SENTENCE_END_RE.test(t);
+  if (lang === 'ko') return KO_SENTENCE_END_RE.test(t);
+  if (lang === 'zh') return ZH_SENTENCE_END_RE.test(t);
+  return false;
+}
+
+/**
+ * Tier-1 Heuristic Word-Level Resegmenter:
+ * Rebuilds clean utterances from word-level timings using acoustic pauses,
+ * sentence-ending punctuation/particles, dialogue turn starters, and length caps.
+ */
+export function resegmentTimedWords(
+  words: TimedWord[],
+  lang: ResegmentLang = 'ja'
+): ResegmentedCue[] {
+  const cleanWords = normalizeTimedWords(words, lang);
+  if (cleanWords.length === 0) return [];
+
+  const isCjk = lang === 'ja' || lang === 'zh';
+  const maxChars = isCjk ? 34 : 84;
+  const hardMaxChars = isCjk ? 48 : 115;
+  const maxDurSec = 6.8;
+  const strongPauseSec = 0.65;
+  const endingPauseSec = 0.28;
+
+  const out: ResegmentedCue[] = [];
+  let buf: TimedWord[] = [];
+
+  const flush = () => {
+    if (buf.length === 0) return;
+    const text = joinWordFragments(
+      buf.map((w) => w.text),
+      lang
+    );
+    if (text) {
+      const start = buf[0].start;
+      const end = Math.max(start + 0.15, buf[buf.length - 1].end);
+      out.push({ start, end, text, words: buf });
+    }
+    buf = [];
+  };
+
+  for (let i = 0; i < cleanWords.length; i++) {
+    const cur = cleanWords[i];
+    const curNonSpeech = isNonSpeechText(cur.text);
+
+    if (curNonSpeech) {
+      flush();
+      out.push({
+        start: cur.start,
+        end: Math.max(cur.start + 0.3, cur.end),
+        text: cur.text,
+        words: [cur],
+      });
+      continue;
+    }
+
+    buf.push(cur);
+
+    const next = cleanWords[i + 1];
+    if (!next) {
+      flush();
+      break;
+    }
+
+    if (isNonSpeechText(next.text)) {
+      flush();
+      continue;
+    }
+
+    const gap = Math.max(0, next.start - cur.end);
+    const curText = joinWordFragments(
+      buf.map((w) => w.text),
+      lang
+    );
+    const curChars = curText.length;
+    const curDur = cur.end - buf[0].start;
+    const hasPunct = endsWithPunctuation(cur.text);
+    const hasEnding = endsWithNaturalEnding(curText, lang);
+    const nextIsStarter = lang === 'ja' && JA_TURN_STARTER_RE.test(next.text);
+    const hasComma = /[、，,;；]$/.test(cur.text);
+
+    const shouldSplit =
+      gap >= strongPauseSec ||
+      hasPunct ||
+      (hasEnding && (gap >= endingPauseSec || nextIsStarter || curChars >= (isCjk ? 12 : 28))) ||
+      (curChars >= maxChars && (gap >= 0.14 || hasComma || hasEnding)) ||
+      (curDur >= maxDurSec && gap >= 0.12) ||
+      curChars >= hardMaxChars;
+
+    if (shouldSplit) {
+      flush();
+    }
+  }
+
+  return out;
+}
+
+/**
+ * Fallback heuristic resegmenter when only flat cues (no word offsets) are available.
+ */
+export function resegmentFlatCues(
+  flatCues: Array<{ start: number; end: number; text: string }>,
+  lang: ResegmentLang = 'ja'
+): ResegmentedCue[] {
+  const words: TimedWord[] = [];
+  for (const cue of flatCues) {
+    const clean = String(cue.text || '').replace(/\s+/g, ' ').trim();
+    if (!clean) continue;
+    const start = Math.max(0, Number(cue.start) || 0);
+    const end = Math.max(start + 0.15, Number(cue.end) || start + 2);
+    words.push(...splitTextIntoProportionallyTimedWords(clean, start, end));
+  }
+  return resegmentTimedWords(words, lang);
+}

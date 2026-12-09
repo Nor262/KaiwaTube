@@ -25,6 +25,7 @@ export interface TranslationDict {
   tabEpisodes: string;
   btnAiExplain: string;
   btnAiMerge: string;
+  aiContextTranslateLabel: string;
   btnEditQuickMerge: string;
   btnSaveFavorite: string;
   btnSavedFavorite: string;
@@ -88,7 +89,8 @@ export const TRANSLATIONS: Record<UiLang, TranslationDict> = {
     tabAnalysis: 'Phân tích',
     tabEpisodes: 'Tập',
     btnAiExplain: 'AI Giải thích câu này',
-    btnAiMerge: 'AI Gộp câu',
+    btnAiMerge: 'AI Tách & Gộp câu',
+    aiContextTranslateLabel: 'Dịch ngữ cảnh bằng AI khi tách câu',
     btnEditQuickMerge: 'Sửa / Gộp nhanh',
     btnSaveFavorite: 'Lưu Yêu thích',
     btnSavedFavorite: 'Đã lưu',
@@ -150,7 +152,8 @@ export const TRANSLATIONS: Record<UiLang, TranslationDict> = {
     tabAnalysis: 'Analysis',
     tabEpisodes: 'Episodes',
     btnAiExplain: 'AI Explain Sentence',
-    btnAiMerge: 'AI Merge Lines',
+    btnAiMerge: 'AI Split & Merge',
+    aiContextTranslateLabel: 'Contextual AI translation on split',
     btnEditQuickMerge: 'Edit / Quick Merge',
     btnSaveFavorite: 'Save Favorite',
     btnSavedFavorite: 'Saved',
@@ -212,7 +215,8 @@ export const TRANSLATIONS: Record<UiLang, TranslationDict> = {
     tabAnalysis: 'AI解説',
     tabEpisodes: 'エピソード',
     btnAiExplain: 'AIでこの文を解説',
-    btnAiMerge: 'AIで文を結合',
+    btnAiMerge: 'AI 文分割・結合',
+    aiContextTranslateLabel: 'AI 文脈翻訳（分割時）',
     btnEditQuickMerge: '編集・結合',
     btnSaveFavorite: 'お気に入り保存',
     btnSavedFavorite: '保存済み',
@@ -274,7 +278,8 @@ export const TRANSLATIONS: Record<UiLang, TranslationDict> = {
     tabAnalysis: 'AI 분석',
     tabEpisodes: '에피소드',
     btnAiExplain: 'AI 문장 해설',
-    btnAiMerge: 'AI 문장 병합',
+    btnAiMerge: 'AI 문장 분리·병합',
+    aiContextTranslateLabel: '분리 시 AI 문맥 번역',
     btnEditQuickMerge: '편집 / 빠른 병합',
     btnSaveFavorite: '즐겨찾기 저장',
     btnSavedFavorite: '저장됨',
@@ -336,7 +341,8 @@ export const TRANSLATIONS: Record<UiLang, TranslationDict> = {
     tabAnalysis: 'AI 解析',
     tabEpisodes: '剧集',
     btnAiExplain: 'AI 解析此句',
-    btnAiMerge: 'AI 合并台词',
+    btnAiMerge: 'AI 分句整合',
+    aiContextTranslateLabel: '分句时启用 AI 语境翻译',
     btnEditQuickMerge: '编辑 / 快速合并',
     btnSaveFavorite: '加入收藏',
     btnSavedFavorite: '已收藏',

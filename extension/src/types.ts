@@ -1,5 +1,11 @@
 import type { LearnLang, SourceLangPreference, UiLang } from './i18n/languages';
 
+export interface TimedWord {
+  text: string;
+  start: number;
+  end: number;
+}
+
 export interface SubtitleCue {
   id: string;
   start: number;
@@ -8,6 +14,7 @@ export interface SubtitleCue {
   vi?: string;
   lang?: LearnLang;
   targetLang?: UiLang;
+  words?: TimedWord[];
 }
 
 export interface FuriganaPart {
@@ -37,6 +44,7 @@ export interface ExtensionSettings {
   apiBaseUrl: string;
   geminiApiKey: string;
   geminiModel: string;
+  aiContextTranslate: boolean;
 }
 
 export const DEFAULT_EXTENSION_SETTINGS: ExtensionSettings = {
@@ -52,6 +60,7 @@ export const DEFAULT_EXTENSION_SETTINGS: ExtensionSettings = {
   apiBaseUrl: 'https://kaiwatube.hostbynor.id.vn',
   geminiApiKey: '',
   geminiModel: 'gemini-3.5-flash-lite',
+  aiContextTranslate: false,
 };
 
 export function resolveTargetLang(settings: Pick<ExtensionSettings, 'uiLang' | 'targetLangSetting'>): UiLang {
