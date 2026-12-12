@@ -425,8 +425,8 @@ export async function handleAuthRoutes(
     }
   }
 
-  if ((pathname === '/api/auth/oidc/logout' || pathname === '/api/auth/logout') && (method === 'GET' || method === 'POST')) {
-    if (method === 'POST' && !isSameOriginPost(req)) {
+  if ((pathname === '/api/auth/oidc/logout' || pathname === '/api/auth/logout') && method === 'POST') {
+    if (!isSameOriginPost(req)) {
       sendJson(res, 403, { error: 'Invalid origin for logout request.' });
       return true;
     }
@@ -437,12 +437,7 @@ export async function handleAuthRoutes(
       `kt_id_token=; Path=/; HttpOnly; SameSite=Lax${secureFlag}; Max-Age=0`,
     ]);
     const endUrl = isOidcEnabled() ? await buildEndSessionUrl(idTokenHint) : '/';
-    if (method === 'POST') {
-      sendJson(res, 200, { ok: true, logoutUrl: endUrl });
-      return true;
-    }
-    res.writeHead(302, { Location: endUrl });
-    res.end();
+    sendJson(res, 200, { ok: true, logoutUrl: endUrl });
     return true;
   }
 

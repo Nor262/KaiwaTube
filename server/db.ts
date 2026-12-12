@@ -112,7 +112,10 @@ export function convertPlaceholdersToPg(sql: string): string {
 }
 
 function buildPgPoolConfig(rawUrl: string): PoolConfig {
-  let ssl: PoolConfig['ssl'] = { rejectUnauthorized: false };
+  let ssl: PoolConfig['ssl'] =
+    process.env.PG_SSL_REJECT_UNAUTHORIZED === '0'
+      ? { rejectUnauthorized: false }
+      : { rejectUnauthorized: true };
   let connectionString = rawUrl;
   try {
     const parsed = new URL(rawUrl);

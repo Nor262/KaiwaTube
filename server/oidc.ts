@@ -75,9 +75,11 @@ export function parseCookies(req: IncomingMessage): Record<string, string> {
 }
 
 export function isHttpsRequest(req: IncomingMessage): boolean {
-  const proto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim().toLowerCase();
-  if (proto === 'https') return true;
-  if (proto === 'http') return false;
+  if (process.env.TRUST_PROXY === '1') {
+    const proto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim().toLowerCase();
+    if (proto === 'https') return true;
+    if (proto === 'http') return false;
+  }
   return Boolean((req.socket as { encrypted?: boolean } | undefined)?.encrypted);
 }
 
@@ -115,15 +117,25 @@ export function isClusterInternalRequest(req: IncomingMessage): boolean {
 }
 
 export function isSameOriginPost(req: IncomingMessage): boolean {
-  const origin = String(req.headers.origin || '').trim();
-  const host = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim();
-  if (!origin) return true; // non-browser or same-origin navigation without Origin header
+  const host = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim().toLowerCase();
   if (!host) return false;
-  try {
-    return new URL(origin).host.toLowerCase() === host.toLowerCase();
-  } catch {
-    return false;
+  const origin = String(req.headers.origin || '').trim();
+  if (origin) {
+    try {
+      return new URL(origin).host.toLowerCase() === host;
+    } catch {
+      return false;
+    }
   }
+  const referer = String(req.headers.referer || '').trim();
+  if (referer) {
+    try {
+      return new URL(referer).host.toLowerCase() === host;
+    } catch {
+      return false;
+    }
+  }
+  return false;
 }
 
 function toBase64Url(input: Buffer | string): string {
@@ -401,13 +413,32 @@ export async function verifyBackchannelLogoutToken(logoutToken: string): Promise
     throw new Error('logout_token must contain sid or sub');
   }
 
+  const jti = typeof payload.jti === 'string' && payload.jti.trim() ? payload.jti.trim() : undefined;
+  if (jti) {
+    const nowSec = Math.floor(Date.now() / 1000);
+    for (const [seenJti, expSec] of seenLogoutJtis) {
+      if (expSec <= nowSec) seenLogoutJtis.delete(seenJti);
+    }
+    if (seenLogoutJtis.has(jti)) {
+      throw new Error('Replayed logout_token jti');
+    }
+    const exp = typeof payload.exp === 'number' && payload.exp > nowSec ? payload.exp : nowSec + 300;
+    seenLogoutJtis.set(jti, exp);
+    if (seenLogoutJtis.size > 5000) {
+      const oldest = seenLogoutJtis.keys().next().value;
+      if (oldest) seenLogoutJtis.delete(oldest);
+    }
+  }
+
   return {
     sid,
     sub,
-    jti: typeof payload.jti === 'string' ? payload.jti : undefined,
+    jti,
     iat: typeof payload.iat === 'number' ? payload.iat : undefined,
   };
 }
+
+const seenLogoutJtis = new Map<string, number>();
 
 function isAbsoluteHttpUrl(value: string): boolean {
   try {

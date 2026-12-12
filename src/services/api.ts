@@ -88,7 +88,10 @@ export async function logoutAccount(): Promise<void> {
   setAuthToken('');
   const cfg = await fetchAuthConfig();
   if (cfg.mode === 'oidc') {
-    window.location.assign(cfg.logoutUrl);
+    const res = await apiFetch<{ ok?: boolean; logoutUrl?: string }>(cfg.logoutUrl, {
+      method: 'POST',
+    }).catch(() => null);
+    window.location.assign(res?.logoutUrl || '/');
     return;
   }
   await apiFetch('/api/auth/logout', { method: 'POST' }).catch(() => {});

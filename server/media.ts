@@ -1339,10 +1339,12 @@ export async function handleMediaRoutes(
                 }
                 if (typeof p?.audio === 'string' && p.audio.trim()) {
                   const candidate = p.audio.startsWith('//') ? `https:${p.audio}` : p.audio.trim();
-                  if (!audioUrl) audioUrl = candidate;
-                  if (candidate.includes('-us.mp3') || candidate.includes('-uk.mp3')) {
-                    audioUrl = candidate;
-                    break;
+                  if (isSafeHttpUrl(candidate)) {
+                    if (!audioUrl) audioUrl = candidate;
+                    if (candidate.includes('-us.mp3') || candidate.includes('-uk.mp3')) {
+                      audioUrl = candidate;
+                      break;
+                    }
                   }
                 }
               }
